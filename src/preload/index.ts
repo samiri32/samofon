@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { GiftBridge, SpotifyBridge, WindowBridge } from '../shared/types'
+import type { GiftBridge, GroupBridge, SpotifyBridge, WindowBridge } from '../shared/types'
 
 const call =
   (channel: string) =>
@@ -60,6 +60,18 @@ const giftBridge: GiftBridge = {
   onOpened: (listener) => listen('gift:opened', listener)
 }
 
+const groupBridge: GroupBridge = {
+  membership: () => ipcRenderer.invoke('group:membership'),
+  create: (name) => ipcRenderer.invoke('group:create', name),
+  join: (name, code) => ipcRenderer.invoke('group:join', name, code),
+  leave: () => ipcRenderer.invoke('group:leave'),
+  view: () => ipcRenderer.invoke('group:view'),
+  share: (target, cover) => ipcRenderer.invoke('group:share', target, cover),
+  unshare: (id) => ipcRenderer.invoke('group:unshare', id),
+  image: (id) => ipcRenderer.invoke('group:image', id)
+}
+
 contextBridge.exposeInMainWorld('gifts', giftBridge)
+contextBridge.exposeInMainWorld('group', groupBridge)
 contextBridge.exposeInMainWorld('spotify', bridge)
 contextBridge.exposeInMainWorld('appWindow', windowBridge)

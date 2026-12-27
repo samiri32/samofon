@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
+import type { CoverTarget } from '../../shared/group'
 import type { Disc, Song } from '../../shared/types'
+import { CoverButton, CoverPanel } from './CoverPanel'
+import { songCover } from './covers'
 import { demoSongs } from './demo'
 import type { Player, PlayerState } from './player'
 
@@ -27,9 +30,10 @@ function useSongs(disc: Disc | null, attempt: number) {
 
 /** What is on the current disc, with shuffle and repeat. */
 export function Songs({ player, state }: { player: Player; state: PlayerState }) {
-  const { rack, current, track, shuffle, repeat } = state
+  const { rack, covers, current, track, shuffle, repeat } = state
   const disc = current === null ? null : rack[current]
   const [attempt, setAttempt] = useState(0)
+  const [designing, setDesigning] = useState<string | null>(null)
   const { songs, error } = useSongs(disc, attempt)
   if (!disc || current === null) return <p>Play a disc to see its songs.</p>
 
@@ -59,17 +63,37 @@ export function Songs({ player, state }: { player: Player; state: PlayerState })
       )}
       {!songs && !error && <p>Loading…</p>}
       <ul>
-        {songs?.map((song, index) => (
-          <li key={`${song.uri} ${index}`} className={isPlaying(song) ? 'current' : undefined}>
-            <button className="disc" onClick={() => void player.select(current, song.uri)}>
-              <span className="number">{index + 1}</span>
-              <span className="names">
-                <strong>{isSecret(song) ? 'A surprise' : song.title}</strong>
-                <span>{isSecret(song) ? 'Shown once it plays' : song.artist}</span>
-              </span>
-            </button>
-          </li>
-        ))}
+        {songs?.map((song, index) => {
+          const key = `${song.uri} ${index}`
+          const own = isSecret(song) ? undefined : songCover(covers, song)
+          const target: CoverTarget = { uri: song.uri, title: song.title, artist: song.artist, of: 'song' }
+          return (
+            <Fragment key={key}>
+              <li className={isPlaying(song) ? 'current' : undefined}>
+                <button className="disc" onClick={() => void player.select(current, song.uri)}>
+                  <span className="number">{index + 1}</span>
+                  {own && <img className="cover" src={own.cover} alt="Has its own cover" />}
+                  <span className="names">
+                    <strong>{isSecret(song) ? 'A surprise' : song.title}</strong>
+                    <span>{isSecret(song) ? 'Shown once it plays' : song.artist}</span>
+                  </span>
+                </button>
+                {!isSecret(song) && (
+                  <CoverButton
+                    target={target}
+                    open={designing === key}
+                    onToggle={() => setDesigning(designing === key ? null : key)}
+                  />
+                )}
+              </li>
+              {designing === key && (
+                <li className="designing">
+                  <CoverPanel player={player} target={target} own={own} />
+                </li>
+              )}
+            </Fragment>
+          )
+        })}
       </ul>
     </>
   )

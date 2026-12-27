@@ -1,7 +1,9 @@
 import type { Gift } from '../../shared/gift'
+import type { CoverTarget } from '../../shared/group'
 import type { Disc, PlaybackState, PlayTarget, Result, Song } from '../../shared/types'
+import { dressed, loadCovers, saveCovers, withCover, type Covers } from './covers'
 import { demoRack, demoTracks } from './demo'
-import { discEnded, indexAfterMove, indexAfterRemoval, isOnDisc, pageOf, songIndex, slotOf, slotsForPage } from './rack'
+import { discEnded, indexAfterMove, indexAfterRemoval, isOnDisc, pageOf, songIndex, SLOTS, slotOf, slotsForPage } from './rack'
 
 export type Phase = 'stopped' | 'changing' | 'playing' | 'paused'
 
@@ -13,6 +15,7 @@ export interface Sleep {
 
 export interface PlayerState {
   rack: Disc[]
+  covers: Covers
   page: number
   current: number | null
   phase: Phase
@@ -58,6 +61,7 @@ function savedRack(): Disc[] {
 export class Player {
   private state: PlayerState = {
     rack: savedRack(),
+    covers: {},
     page: 0,
     current: null,
     phase: 'stopped',
@@ -98,13 +102,49 @@ export class Player {
 
   attach(mechanism: Mechanism): () => void {
     this.mechanism = mechanism
-    mechanism.setDiscs(slotsForPage(this.state.rack, this.state.page))
+    mechanism.setDiscs(this.discsOn(this.state.page))
+    void this.restoreCovers()
     const timer = window.setInterval(() => this.tick(), 500)
     void this.start()
     return () => {
       window.clearInterval(timer)
       this.mechanism = null
     }
+  }
+
+  private discsOn(page: number): (Disc | null)[] {
+    return slotsForPage(this.state.rack, page).map((disc) => disc && dressed(disc, this.state.covers))
+  }
+
+  private async restoreCovers(): Promise<void> {
+    try {
+      const saved = await loadCovers()
+      this.set({ covers: { ...saved, ...this.state.covers } })
+      this.reprint()
+    } catch {
+      this.set({ error: 'Your own covers could not be loaded.' })
+    }
+  }
+
+  /** Changes the cover of a disc or a song, or goes back to the original when it is undefined. */
+  async setCover(target: CoverTarget, cover: string | undefined, from?: string): Promise<void> {
+    const before = this.state.covers
+    const covers = withCover(before, target, cover, from)
+    this.set({ covers })
+    this.reprint()
+    try {
+      await saveCovers(before, covers)
+    } catch {
+      this.set({ error: 'That cover could not be saved, so it will be gone after a restart.' })
+    }
+  }
+
+  /** Brings the pictures on show up to date. */
+  private reprint(): void {
+    const { rack, covers, page, current, track } = this.state
+    slotsForPage(rack, page).forEach((disc, slot) => {
+      if (disc) this.mechanism?.print(slot, dressed(disc, covers, page * SLOTS + slot === current ? track : null))
+    })
   }
 
   private async start(): Promise<void> {
@@ -148,7 +188,7 @@ export class Player {
     const page = pageOf(index)
     if (page === this.state.page) return
     this.set({ page })
-    this.mechanism?.setDiscs(slotsForPage(this.state.rack, page))
+    this.mechanism?.setDiscs(this.discsOn(page))
   }
 
   /** Mix discs count their own songs instead of each song's album position. */
@@ -157,12 +197,11 @@ export class Player {
     return { ...track, trackNumber: songIndex(this.mixSongs, track) + 1 || null }
   }
 
-  /** A playlist or mix disc wears the cover of its current song while it plays. */
+  /** While it plays, a disc can wear the cover of its current song. */
   private printSong(track: PlaybackState | null): void {
-    const { current, rack } = this.state
+    const { current, rack, covers } = this.state
     const disc = current === null ? undefined : rack[current]
-    if ((disc?.kind !== 'playlist' && disc?.kind !== 'mix') || disc.cover) return
-    this.mechanism?.print(slotOf(current!), { ...disc, imageUrl: track?.imageUrl ?? disc.imageUrl })
+    if (disc) this.mechanism?.print(slotOf(current!), dressed(disc, covers, track))
   }
 
   /** Flips through the rack without touching the music. */
@@ -182,10 +221,10 @@ export class Player {
   }
 
   private showPage(page: number): void {
-    const { rack, current, phase, track } = this.state
+    const { current, phase, track } = this.state
     this.set({ page })
     this.mechanism?.release()
-    this.mechanism?.setDiscs(slotsForPage(rack, page))
+    this.mechanism?.setDiscs(this.discsOn(page))
     if (current === null || page !== pageOf(current)) return
     if (phase === 'playing' || phase === 'paused') this.printSong(track)
     void this.settle(current)
@@ -219,6 +258,7 @@ export class Player {
 
     if (isDemo(disc)) {
       this.set({ phase: 'playing', track: this.demoTrack(disc, Number(startAt?.split('#')[1] ?? 0)) })
+      this.printSong(this.state.track)
     } else {
       if (!this.state.connected) {
         this.set({ phase: 'stopped', error: 'Connect Spotify to play this disc.' })
@@ -295,6 +335,7 @@ export class Player {
       const number = (track?.trackNumber ?? 1) - 1 + step
       if (number >= demoTracks(disc.uri).length) return this.nextDisc()
       this.set({ track: this.demoTrack(disc, Math.max(0, number)) })
+      this.printSong(this.state.track)
       return
     }
     const turn = this.turn
@@ -380,8 +421,7 @@ export class Player {
     disc.songs = disc.songs?.slice(0, MIX_LIMIT)
     disc.imageUrl = disc.cover ?? disc.songs?.[0]?.imageUrl
     this.changeRack(this.state.rack.with(index, disc), this.state.current)
-    const inUse = index === this.state.current && this.state.phase !== 'stopped'
-    if (pageOf(index) === this.state.page && (!inUse || disc.cover)) this.mechanism?.print(slotOf(index), disc)
+    this.reprint()
   }
 
   remove(index: number): void {
@@ -455,7 +495,7 @@ export class Player {
     this.saveRack()
     const moves = current !== null && (current !== before || away)
     if (moves) this.mechanism?.release()
-    this.mechanism?.setDiscs(slotsForPage(rack, page))
+    this.mechanism?.setDiscs(this.discsOn(page))
     if (moves) void this.settle(current)
   }
 

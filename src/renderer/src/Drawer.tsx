@@ -1,23 +1,28 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useState, type FormEvent } from 'react'
+import type { CoverTarget } from '../../shared/group'
 import type { Disc } from '../../shared/types'
 import { demoThumb, loadCover } from './art'
+import { CoverButton, CoverPanel } from './CoverPanel'
+import { dressed } from './covers'
 import { demoRack } from './demo'
 import type { Look } from './finishes'
+import { FriendsTab } from './FriendsTab'
 import { MixEditor } from './MixEditor'
 import { Options } from './Options'
 import type { Player, PlayerState } from './player'
 import { Songs } from './Songs'
 
 export function Cover({ disc }: { disc: Pick<Disc, 'kind' | 'uri' | 'imageUrl'> }) {
-  const [source, setSource] = useState<string | null>(disc.kind === 'demo' ? demoThumb(disc.uri) : null)
+  const plain = disc.kind === 'demo' ? demoThumb(disc.uri) : null
+  const [source, setSource] = useState<string | null>(plain)
   useEffect(() => {
-    if (disc.kind === 'demo' || !disc.imageUrl) return
+    if (!disc.imageUrl) return setSource(plain)
     let live = true
     void loadCover(disc.imageUrl).then((cover) => live && setSource(cover))
     return () => {
       live = false
     }
-  }, [disc.kind, disc.imageUrl])
+  }, [plain, disc.imageUrl])
   return source ? <img className="cover" src={source} alt="" /> : <span className="cover" />
 }
 
@@ -161,11 +166,14 @@ function Library({ player, state }: { player: Player; state: PlayerState }) {
   )
 }
 
+const targetOf = ({ uri, title, artist }: Disc): CoverTarget => ({ uri, title, artist, of: 'disc' })
+
 export function Drawer(props: { player: Player; state: PlayerState; look: Look; onLook: (look: Look) => void; onOpenGift: () => void }) {
   const { player, state, look, onLook, onOpenGift } = props
   const [dragged, setDragged] = useState<number | null>(null)
-  const [tab, setTab] = useState<'rack' | 'add' | 'songs' | 'options'>('rack')
+  const [tab, setTab] = useState<'rack' | 'add' | 'songs' | 'friends' | 'options'>('rack')
   const [editing, setEditing] = useState<string | null>(null)
+  const [designing, setDesigning] = useState<string | null>(null)
   const mix = state.rack.find((disc) => disc.uri === editing)
   // A mix exists only here, so throwing one away is worth a question.
   const mayDiscard = (discs: Disc[]) => {
@@ -202,6 +210,9 @@ export function Drawer(props: { player: Player; state: PlayerState; look: Look; 
         <button aria-pressed={tab === 'songs'} onClick={() => setTab('songs')}>
           Songs
         </button>
+        <button aria-pressed={tab === 'friends'} onClick={() => setTab('friends')}>
+          Friends
+        </button>
         <button aria-pressed={tab === 'options'} onClick={() => setTab('options')}>
           Options
         </button>
@@ -209,6 +220,8 @@ export function Drawer(props: { player: Player; state: PlayerState; look: Look; 
       <div className="scroll">
         {tab === 'songs' ? (
           <Songs player={player} state={state} />
+        ) : tab === 'friends' ? (
+          <FriendsTab />
         ) : tab === 'options' ? (
           <Options player={player} state={state} look={look} onLook={onLook} />
         ) : tab === 'rack' ? (
@@ -224,44 +237,57 @@ export function Drawer(props: { player: Player; state: PlayerState; look: Look; 
             {state.rack.length === 0 && <p>The rack is empty. Add albums or playlists under Add discs.</p>}
             <ul>
               {state.rack.map((disc, index) => (
-                <li
-                  key={disc.uri}
-                  className={index === state.current ? 'current' : undefined}
-                  draggable
-                  onDragStart={(event) => {
-                    event.dataTransfer.effectAllowed = 'move'
-                    setDragged(index)
-                  }}
-                  onDragEnd={() => setDragged(null)}
-                  onDragOver={(event) => dragged !== null && event.preventDefault()}
-                  onDrop={() => dragged !== null && player.move(dragged, index)}
-                  onKeyDown={(event) => {
-                    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
-                    if (event.altKey && step) player.move(index, index + step)
-                  }}
-                >
-                  <button className="disc" onClick={() => void player.select(index)}>
-                    <span className="number">{index + 1}</span>
-                    <Cover disc={disc} />
-                    <span className="names">
-                      <strong>{disc.title}</strong>
-                      <span>{disc.artist}</span>
-                    </span>
-                  </button>
-                  {disc.kind === 'mix' && !disc.gift && (
-                    <button className="link" aria-label={`Edit ${disc.title}`} onClick={() => setEditing(disc.uri)}>
-                      Edit
-                    </button>
-                  )}
-                  <button
-                    className="remove"
-                    aria-label={`Remove ${disc.title}`}
-                    title="Remove"
-                    onClick={() => mayDiscard([disc]) && player.remove(index)}
+                <Fragment key={disc.uri}>
+                  <li
+                    className={index === state.current ? 'current' : undefined}
+                    draggable
+                    onDragStart={(event) => {
+                      event.dataTransfer.effectAllowed = 'move'
+                      setDragged(index)
+                    }}
+                    onDragEnd={() => setDragged(null)}
+                    onDragOver={(event) => dragged !== null && event.preventDefault()}
+                    onDrop={() => dragged !== null && player.move(dragged, index)}
+                    onKeyDown={(event) => {
+                      const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+                      if (event.altKey && step) player.move(index, index + step)
+                    }}
                   >
-                    ×
-                  </button>
-                </li>
+                    <button className="disc" onClick={() => void player.select(index)}>
+                      <span className="number">{index + 1}</span>
+                      <Cover disc={dressed(disc, state.covers)} />
+                      <span className="names">
+                        <strong>{disc.title}</strong>
+                        <span>{disc.artist}</span>
+                      </span>
+                    </button>
+                    {disc.kind === 'mix' && !disc.gift && (
+                      <button className="link" aria-label={`Edit ${disc.title}`} onClick={() => setEditing(disc.uri)}>
+                        Edit
+                      </button>
+                    )}
+                    {disc.kind !== 'mix' && (
+                      <CoverButton
+                        target={targetOf(disc)}
+                        open={designing === disc.uri}
+                        onToggle={() => setDesigning(designing === disc.uri ? null : disc.uri)}
+                      />
+                    )}
+                    <button
+                      className="remove"
+                      aria-label={`Remove ${disc.title}`}
+                      title="Remove"
+                      onClick={() => mayDiscard([disc]) && player.remove(index)}
+                    >
+                      ×
+                    </button>
+                  </li>
+                  {designing === disc.uri && (
+                    <li className="designing">
+                      <CoverPanel player={player} target={targetOf(disc)} own={state.covers[disc.uri]} />
+                    </li>
+                  )}
+                </Fragment>
               ))}
             </ul>
             <div className="row-head">

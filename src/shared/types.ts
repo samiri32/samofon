@@ -1,4 +1,5 @@
 import type { Gift } from './gift'
+import type { CoverTarget, GroupView, Membership } from './group'
 
 export interface Song {
   uri: string
@@ -98,6 +99,19 @@ export interface GiftBridge {
   /** A gift that was opened before the window was ready. */
   waiting(): Promise<Result<Gift> | null>
   onOpened(listener: (gift: Result<Gift>) => void): () => void
+}
+
+export interface GroupBridge {
+  /** Null while not in a group. */
+  membership(): Promise<Result<Membership | null>>
+  create(name: string): Promise<Result<Membership | null>>
+  join(name: string, code: string): Promise<Result<Membership | null>>
+  leave(): Promise<Result<void>>
+  view(): Promise<Result<GroupView>>
+  share(target: CoverTarget, cover: string): Promise<Result<void>>
+  unshare(id: string): Promise<Result<void>>
+  /** A shared cover as a data URL. */
+  image(id: string): Promise<Result<string>>
 }
 
 export interface SpotifyBridge {

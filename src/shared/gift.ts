@@ -17,7 +17,7 @@ const MAX_SONGS = 100
 
 const text = (value: unknown, limit: number) => (typeof value === 'string' ? value.trim().slice(0, limit) : '')
 
-const isCover = (value: unknown): value is string =>
+export const isCover = (value: unknown): value is string =>
   typeof value === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(value)
 
 export const writeGift = (gift: Gift): string => JSON.stringify({ samofon: VERSION, ...gift })
