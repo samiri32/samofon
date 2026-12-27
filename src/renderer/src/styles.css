@@ -230,7 +230,7 @@ input[type='range'] {
 
 .drawer nav {
   display: flex;
-  gap: 20px;
+  gap: 14px;
   padding: 20px 20px 0;
   border-bottom: 1px solid var(--line);
 }
@@ -885,6 +885,72 @@ input.seek {
 
 .cover-maker .toggles {
   flex: 1;
+}
+
+.drawer ul li .link {
+  padding: 7px 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.drawer ul li.designing,
+.drawer ul li.designing:hover {
+  padding: 8px 10px 16px;
+  background: none;
+}
+
+.designing > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.cover-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.cover-panel p {
+  margin: 0;
+}
+
+.cover-panel .row-head {
+  padding: 4px 0 0;
+}
+
+.friend-covers {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.friend-covers button {
+  min-width: 0;
+  font-size: 13px;
+}
+
+.friend-covers .cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.friend-covers button:hover .cover {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.friend-covers button > span:last-child {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawer form .solid {
+  margin-top: 10px;
 }
 
 .pad-disc {

@@ -8,10 +8,13 @@ time.
 
 ## Run it
 
-Needs Node.js 22.12 or newer.
+To just use Samofon, download it from the
+[releases page](https://github.com/samiri32/samofon/releases). To run the code, you need
+Node.js 22.12 or newer.
 
 ```bash
 npm install
+npx install-electron
 npm run dev
 ```
 
@@ -29,6 +32,11 @@ Mixes are saved on that computer only.
 ## Extras
 
 - **Songs** lists what is on the disc. Click one to jump to it.
+- **Cover**, beside a disc in the rack or a song under **Songs**, lets you choose or draw
+  your own cover. A song's cover shows on the disc while it plays. Covers stay on
+  that computer unless you share them.
+- **Friends** starts a group or joins one with an invite code. **Share design**, under a
+  cover you made, shows it to the group. Click a friend's cover to use it.
 - Drag discs in the rack to reorder them, or use Alt with the up and down keys.
 - **Options** has the finishes, the wall colour, the sounds and the sleep timer.
 
@@ -73,5 +81,6 @@ another computer.
 
 - `src/main`: the window, Spotify sign-in (PKCE) and all network requests.
   Tokens are encrypted by the operating system and never reach the interface.
+- `server`: the Cloudflare Worker and database behind groups.
 - `src/renderer/src/player.ts`: what is playing and what happens next.
 - `src/renderer/src/scene.ts`: the 3D player.
