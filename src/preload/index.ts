@@ -36,10 +36,17 @@ function listen<T>(channel: string, listener: (value: T) => void): () => void {
 }
 
 const windowBridge: WindowBridge = {
+  isRack: process.argv.includes('--samofon-rack'),
   startsMini: process.argv.includes('--samofon-mini'),
   setMini: (mini) => ipcRenderer.invoke('window:mini', mini),
   onMini: (listener) => listen('window:mini-changed', listener),
   onCommand: (listener) => listen('window:command', listener),
+  onRack: (listener) => listen('window:rack', listener),
+  setRackContents: (contents) => ipcRenderer.invoke('window:rack-contents', contents),
+  onRackContents: (listener) => listen('window:rack-contents', listener),
+  rackReady: () => ipcRenderer.invoke('window:rack-ready'),
+  pickDisc: (index) => ipcRenderer.invoke('window:rack-pick', index),
+  onPickDisc: (listener) => listen('window:rack-pick', listener),
   nowPlaying: (now) => ipcRenderer.invoke('window:now-playing', now),
   minimize: () => ipcRenderer.invoke('window:minimize'),
   maximize: () => ipcRenderer.invoke('window:maximize'),

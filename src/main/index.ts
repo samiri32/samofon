@@ -1,11 +1,11 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, ipcMain, shell } from 'electron'
 import type { Result, SpotifyStatus } from '../shared/types'
 import * as auth from './auth'
 import * as gifts from './gifts'
 import { pauseOnQuit } from './quit'
 import * as spotify from './spotify'
 import { createTray } from './tray'
-import { createWindow, openFull, registerWindowControls, sendCommand, showWindow, toggleMiniAt } from './window'
+import { createWindow, mainWindow, openFull, registerWindowControls, sendCommand, showWindow, toggleMiniAt } from './window'
 
 const status = (): SpotifyStatus => ({ clientId: auth.customClientId(), connected: auth.isConnected() })
 
@@ -24,7 +24,7 @@ function handle<A extends unknown[], T>(channel: string, action: (...args: A) =>
 handle('status', status)
 handle('connect', async (clientId: string) => {
   await auth.connect(String(clientId).trim())
-  BrowserWindow.getAllWindows()[0]?.focus()
+  mainWindow()?.focus()
   return status()
 })
 handle('disconnect', () => {
@@ -63,7 +63,7 @@ if (!app.requestSingleInstanceLock()) {
     registerWindowControls()
     pauseOnQuit()
     gifts.receiveFromArguments(process.argv)
-    app.on('browser-window-created', (_event, window) => window.on('closed', gifts.windowGone))
+    app.on('browser-window-created', (_event, window) => window.on('closed', () => mainWindow() ?? gifts.windowGone()))
     createWindow()
     createTray({
       toggleMini: (icon) => void toggleMiniAt(icon),

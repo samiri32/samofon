@@ -56,13 +56,34 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
 export type PlayerCommand = 'toggle' | 'nextTrack' | 'previousTrack' | 'nextDisc' | 'previousDisc'
 
+/** What rolls out beside the mini player. */
+export interface RackContents {
+  discs: Pick<Disc, 'uri' | 'title' | 'artist' | 'kind' | 'imageUrl'>[]
+  current: number | null
+  changing: boolean
+  /** How wide the whole row is. */
+  width: number
+}
+
 export interface WindowBridge {
+  /** True in the window that the mini player's rack rolls out in. */
+  isRack: boolean
   /** True when this window opened as the mini player. */
   startsMini: boolean
   setMini(mini: boolean): Promise<void>
   /** Called when the menu bar icon switches between the two players. */
   onMini(listener: (mini: boolean) => void): () => void
   onCommand(listener: (command: PlayerCommand) => void): () => void
+  /** Called in the rack's window as it should roll out (to the player's left when `left`) or back in. */
+  onRack(listener: (rack: { open: true; left: boolean } | { open: false }) => void): () => void
+  /** Tells the rack's window what to show. */
+  setRackContents(contents: RackContents): Promise<void>
+  onRackContents(listener: (contents: RackContents) => void): () => void
+  /** The rack's window is listening. */
+  rackReady(): Promise<void>
+  /** Plays a disc from the rack's window, which rolls in and stays in until the cursor leaves. */
+  pickDisc(index: number): Promise<void>
+  onPickDisc(listener: (index: number) => void): () => void
   /** `spotify` is set only while one of our discs is playing there. */
   nowPlaying(now: { title: string; playing: boolean; spotify: { contextUri: string | null } | null }): Promise<void>
   minimize(): Promise<void>
