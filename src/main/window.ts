@@ -152,6 +152,8 @@ function openRack(window: BrowserWindow): void {
     height: bounds.height
   })
   shelf.showInactive()
+  // Above the player, to cover the thin border Windows draws around it.
+  shelf.moveTop()
   shelf.webContents.send('window:rack', { open: true, left })
 }
 
