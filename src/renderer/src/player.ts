@@ -1,0 +1,361 @@
+import type { Disc, PlaybackState, Result } from '../../shared/types'
+import { demoRack, demoTracks } from './demo'
+import { discEnded, indexAfterRemoval, pageOf, slotOf, slotsForPage } from './rack'
+
+export type Phase = 'stopped' | 'changing' | 'playing' | 'paused'
+
+export interface PlayerState {
+  rack: Disc[]
+  page: number
+  current: number | null
+  phase: Phase
+  track: PlaybackState | null
+  volume: number
+  connected: boolean
+  clientId: string
+  error: string | null
+}
+
+/** The moving parts, implemented by the 3D scene. */
+export interface Mechanism {
+  setDiscs(discs: (Disc | null)[]): void
+  /** Changes the picture on a loaded disc without swapping it. */
+  print(slot: number, disc: Disc): void
+  /** Resolves once the clamper holds the disc in this slot. */
+  moveTo(slot: number): Promise<void>
+  spin(on: boolean): void
+}
+
+const RACK_KEY = 'samofon.rack'
+const SYNC_MS = 4000
+const COMMAND_GRACE_MS = 3000
+const isDemo = (disc: Disc | undefined) => disc?.kind === 'demo'
+
+function savedRack(): Disc[] {
+  try {
+    const rack = JSON.parse(localStorage.getItem(RACK_KEY) ?? 'null')
+    if (Array.isArray(rack) && rack.every((disc) => typeof disc?.uri === 'string')) return rack
+  } catch {
+    // Fall through to the demo discs.
+  }
+  return demoRack
+}
+
+export class Player {
+  private state: PlayerState = {
+    rack: savedRack(),
+    page: 0,
+    current: null,
+    phase: 'stopped',
+    track: null,
+    volume: 60,
+    connected: false,
+    clientId: '',
+    error: null
+  }
+  private listeners = new Set<() => void>()
+  private mechanism: Mechanism | null = null
+  /** Bumped by every new action so that older ones know to stop. */
+  private turn = 0
+  private commands: Promise<unknown> = Promise.resolve()
+  private lastCommand = 0
+  private lastSync = 0
+  private lastTick = performance.now()
+  private syncing = false
+  private volumeTimer = 0
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+  snapshot = () => this.state
+
+  private set(change: Partial<PlayerState>): void {
+    this.state = { ...this.state, ...change }
+    this.listeners.forEach((listener) => listener())
+  }
+
+  attach(mechanism: Mechanism): () => void {
+    this.mechanism = mechanism
+    mechanism.setDiscs(slotsForPage(this.state.rack, this.state.page))
+    const timer = window.setInterval(() => this.tick(), 500)
+    void this.start()
+    return () => {
+      window.clearInterval(timer)
+      this.mechanism = null
+    }
+  }
+
+  private async start(): Promise<void> {
+    const status = await window.spotify.status()
+    if (!status.ok) return
+    this.set(status.value)
+    if (status.value.connected) await this.adopt()
+  }
+
+  /** Picks up a disc that Spotify is already playing. */
+  private async adopt(): Promise<void> {
+    const turn = this.turn
+    const now = await window.spotify.playback()
+    if (!now.ok || !now.value || turn !== this.turn || this.state.phase !== 'stopped') return
+    if (now.value.volume !== null) this.set({ volume: now.value.volume })
+    const index = this.state.rack.findIndex((disc) => disc.uri === now.value?.contextUri)
+    if (index < 0 || !now.value.playing) return
+    this.turn++
+    this.show(index)
+    this.set({ current: index, track: now.value, phase: 'playing' })
+    this.printSong(now.value)
+    await this.settle(index)
+  }
+
+  /** Runs Spotify commands one at a time, skipping any that are out of date. */
+  private command<T>(turn: number | null, run: () => Promise<Result<T>>): Promise<Result<T> | null> {
+    const next = this.commands.then(async () => {
+      if (turn !== null && turn !== this.turn) return null
+      this.lastCommand = performance.now()
+      const result = await run()
+      this.lastCommand = performance.now()
+      return result
+    })
+    this.commands = next.catch(() => undefined)
+    return next
+  }
+
+  private show(index: number): void {
+    const page = pageOf(index)
+    if (page === this.state.page) return
+    this.set({ page })
+    this.mechanism?.setDiscs(slotsForPage(this.state.rack, page))
+  }
+
+  /** A playlist disc wears the cover of its current song while it plays. */
+  private printSong(track: PlaybackState | null): void {
+    const { current, rack } = this.state
+    const disc = current === null ? undefined : rack[current]
+    if (disc?.kind !== 'playlist') return
+    this.mechanism?.print(slotOf(current!), { ...disc, imageUrl: track?.imageUrl ?? disc.imageUrl })
+  }
+
+  private async settle(index: number): Promise<void> {
+    const turn = this.turn
+    await this.mechanism?.moveTo(slotOf(index))
+    if (turn === this.turn && this.state.phase === 'playing') this.mechanism?.spin(true)
+  }
+
+  async select(index: number): Promise<void> {
+    const disc = this.state.rack[index]
+    if (!disc) return
+    const previous = this.state.current === null ? undefined : this.state.rack[this.state.current]
+    const audible = this.state.phase === 'playing' && previous && !isDemo(previous)
+    const turn = ++this.turn
+    this.mechanism?.spin(false)
+    this.printSong(null)
+    this.set({ current: index, phase: 'changing', track: null, error: null })
+    const silence = audible ? this.command(null, () => window.spotify.pause()) : null
+    this.show(index)
+    await Promise.all([silence, this.mechanism?.moveTo(slotOf(index))])
+    if (turn !== this.turn) return
+
+    if (isDemo(disc)) {
+      this.set({ phase: 'playing', track: this.demoTrack(disc, 0) })
+    } else {
+      if (!this.state.connected) {
+        this.set({ phase: 'stopped', error: 'Connect Spotify to play this disc.' })
+        return
+      }
+      const result = await this.command(turn, () => window.spotify.play(disc.uri))
+      if (!result || turn !== this.turn) return
+      if (!result.ok) {
+        this.set({ phase: 'stopped', error: result.error })
+        return
+      }
+      this.set({ phase: 'playing' })
+      this.syncSoon()
+    }
+    this.mechanism?.spin(true)
+  }
+
+  private demoTrack(disc: Disc, number: number): PlaybackState {
+    const { title, durationMs } = demoTracks(disc.uri)[number]
+    return {
+      contextUri: disc.uri,
+      playing: true,
+      title,
+      artist: disc.artist,
+      trackNumber: number + 1,
+      progressMs: 0,
+      durationMs,
+      volume: null,
+      deviceName: null
+    }
+  }
+
+  async toggle(): Promise<void> {
+    const { phase, current, rack } = this.state
+    if (phase === 'changing') return
+    if (phase === 'stopped') return this.select(current ?? 0)
+    const playing = phase === 'paused'
+    const turn = ++this.turn
+    this.set({ phase: playing ? 'playing' : 'paused', error: null })
+    this.mechanism?.spin(playing)
+    if (isDemo(rack[current!])) return
+    const result = await this.command(turn, () => (playing ? window.spotify.play() : window.spotify.pause()))
+    if (result && !result.ok && turn === this.turn) {
+      this.set({ phase, error: result.error })
+      this.mechanism?.spin(!playing)
+    }
+  }
+
+  async stop(): Promise<void> {
+    const { phase, current, rack } = this.state
+    if (phase === 'stopped') return
+    this.turn++
+    this.set({ phase: 'stopped', track: null })
+    this.mechanism?.spin(false)
+    this.printSong(null)
+    if (current !== null && !isDemo(rack[current])) {
+      const result = await this.command(null, () => window.spotify.pause())
+      if (result && !result.ok) this.set({ error: result.error })
+    }
+  }
+
+  async skip(step: 1 | -1): Promise<void> {
+    const { phase, current, rack, track } = this.state
+    if (current === null || (phase !== 'playing' && phase !== 'paused')) return
+    const disc = rack[current]
+    if (isDemo(disc)) {
+      const number = (track?.trackNumber ?? 1) - 1 + step
+      if (number >= demoTracks(disc.uri).length) return this.nextDisc()
+      this.set({ track: this.demoTrack(disc, Math.max(0, number)) })
+      return
+    }
+    const turn = this.turn
+    const result = await this.command(turn, () => (step > 0 ? window.spotify.next() : window.spotify.previous()))
+    if (result && !result.ok) this.set({ error: result.error })
+    else this.syncSoon()
+  }
+
+  private async nextDisc(): Promise<void> {
+    const next = (this.state.current ?? -1) + 1
+    if (next < this.state.rack.length) await this.select(next)
+    else await this.stop()
+  }
+
+  setVolume(volume: number): void {
+    this.set({ volume })
+    if (!this.state.connected) return
+    window.clearTimeout(this.volumeTimer)
+    this.volumeTimer = window.setTimeout(async () => {
+      const result = await this.command(null, () => window.spotify.volume(volume))
+      if (result && !result.ok) this.set({ error: result.error })
+    }, 250)
+  }
+
+  add(discs: Disc[]): void {
+    const known = new Set(this.state.rack.map((disc) => disc.uri))
+    this.changeRack([...this.state.rack, ...discs.filter((disc) => !known.has(disc.uri))], this.state.current)
+  }
+
+  remove(index: number): void {
+    if (index === this.state.current) void this.stop()
+    this.changeRack(
+      this.state.rack.filter((_, i) => i !== index),
+      indexAfterRemoval(this.state.current, index)
+    )
+  }
+
+  clear(): void {
+    void this.stop()
+    this.changeRack([], null)
+  }
+
+  restoreDemo(): void {
+    this.add(demoRack)
+  }
+
+  private changeRack(rack: Disc[], current: number | null): void {
+    const before = this.state.current
+    const lastPage = Math.max(0, pageOf(rack.length - 1))
+    const page = current === null ? Math.min(this.state.page, lastPage) : pageOf(current)
+    this.set({ rack, current, page })
+    localStorage.setItem(RACK_KEY, JSON.stringify(rack))
+    this.mechanism?.setDiscs(slotsForPage(rack, page))
+    if (current !== null && current !== before) void this.settle(current)
+  }
+
+  async connect(clientId: string): Promise<boolean> {
+    const result = await window.spotify.connect(clientId)
+    if (result.ok) {
+      this.set({ ...result.value, error: null })
+      void this.adopt()
+    } else this.set({ error: result.error })
+    return result.ok
+  }
+
+  async disconnect(): Promise<void> {
+    const { current, rack } = this.state
+    if (current !== null && !isDemo(rack[current])) await this.stop()
+    const result = await window.spotify.disconnect()
+    if (result.ok) this.set(result.value)
+  }
+
+  dismissError = () => this.set({ error: null })
+
+  private syncSoon(): void {
+    window.setTimeout(() => void this.sync(true), 900)
+  }
+
+  private tick(): void {
+    const now = performance.now()
+    const elapsed = now - this.lastTick
+    this.lastTick = now
+    const { phase, track, current, rack } = this.state
+    if (current === null || (phase !== 'playing' && phase !== 'paused')) return
+    if (phase === 'playing' && track) {
+      const progressMs = Math.min(track.durationMs, track.progressMs + elapsed)
+      this.set({ track: { ...track, progressMs } })
+      if (isDemo(rack[current]) && progressMs >= track.durationMs) void this.skip(1)
+    }
+    if (!isDemo(rack[current]) && now - this.lastSync > SYNC_MS) void this.sync(false)
+  }
+
+  private async sync(force: boolean): Promise<void> {
+    if (this.syncing || (!force && performance.now() - this.lastCommand < COMMAND_GRACE_MS)) return
+    const turn = this.turn
+    this.syncing = true
+    this.lastSync = performance.now()
+    const result = await window.spotify.playback()
+    this.syncing = false
+    const { current, rack, track, phase } = this.state
+    if (turn !== this.turn || current === null || (phase !== 'playing' && phase !== 'paused')) return
+    const disc = rack[current]
+    if (isDemo(disc)) return
+    if (!result.ok) {
+      this.set({ error: result.error })
+      return
+    }
+    const now = result.value
+    if (now?.contextUri === disc.uri && (now.playing || now.progressMs > 0)) {
+      const playing = now.playing
+      // Straight after a command Spotify can still report the old play state.
+      const settled = performance.now() - this.lastCommand > COMMAND_GRACE_MS
+      this.set({ track: now, volume: now.volume ?? this.state.volume })
+      this.printSong(now)
+      if (settled && playing !== (phase === 'playing')) {
+        this.set({ phase: playing ? 'playing' : 'paused' })
+        this.mechanism?.spin(playing)
+      }
+      return
+    }
+    if (performance.now() - this.lastCommand < COMMAND_GRACE_MS) return
+    if (phase === 'playing' && discEnded(track, now, disc.uri)) {
+      await this.nextDisc()
+      return
+    }
+    // Something else was chosen in Spotify, so let go without interrupting it.
+    this.turn++
+    this.set({ phase: 'stopped', track: null })
+    this.mechanism?.spin(false)
+    this.printSong(null)
+  }
+}
