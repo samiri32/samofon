@@ -79,6 +79,26 @@ export function App() {
 
   useEffect(() => scene.current?.setDrawing(!mini), [mini])
 
+  useEffect(() => {
+    const stopMini = window.appWindow.onMini((next) => {
+      setOpen(false)
+      setMini(next)
+    })
+    const stopCommands = window.appWindow.onCommand((command) => {
+      if (command === 'toggle') void player.toggle()
+      else if (command === 'nextTrack') void player.skip(1)
+      else if (command === 'previousTrack') void player.skip(-1)
+      else void player.skipDisc(command === 'nextDisc' ? 1 : -1)
+    })
+    return () => {
+      stopMini()
+      stopCommands()
+    }
+  }, [])
+
+  const song = track ? `${track.title} – ${track.artist}` : ''
+  useEffect(() => void window.appWindow.nowPlaying(song, phase === 'playing'), [song, phase])
+
   const switchMini = async (next: boolean) => {
     setOpen(false)
     // Shrink the contents first and grow them last, so neither is seen cut off.

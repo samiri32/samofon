@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { SpotifyBridge, WindowBridge } from '../shared/types'
 
 const call =
@@ -26,9 +26,18 @@ const bridge: SpotifyBridge = {
   openDashboard: call('openDashboard')
 }
 
+function listen<T>(channel: string, listener: (value: T) => void): () => void {
+  const receive = (_event: IpcRendererEvent, value: T) => listener(value)
+  ipcRenderer.on(channel, receive)
+  return () => ipcRenderer.off(channel, receive)
+}
+
 const windowBridge: WindowBridge = {
   startsMini: process.argv.includes('--samofon-mini'),
   setMini: (mini) => ipcRenderer.invoke('window:mini', mini),
+  onMini: (listener) => listen('window:mini-changed', listener),
+  onCommand: (listener) => listen('window:command', listener),
+  nowPlaying: (title, playing) => ipcRenderer.invoke('window:now-playing', { title, playing }),
   minimize: () => ipcRenderer.invoke('window:minimize'),
   maximize: () => ipcRenderer.invoke('window:maximize'),
   close: () => ipcRenderer.invoke('window:close')

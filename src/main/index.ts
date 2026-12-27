@@ -2,7 +2,8 @@ import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import type { Result, SpotifyStatus } from '../shared/types'
 import * as auth from './auth'
 import * as spotify from './spotify'
-import { createWindow, registerWindowControls } from './window'
+import { createTray } from './tray'
+import { createWindow, openFull, registerWindowControls, sendCommand, showWindow, toggleMiniAt } from './window'
 
 const status = (): SpotifyStatus => ({ clientId: auth.customClientId(), connected: auth.isConnected() })
 
@@ -45,16 +46,17 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    const [window] = BrowserWindow.getAllWindows()
-    if (window?.isMinimized()) window.restore()
-    window?.focus()
+    showWindow()
   })
   void app.whenReady().then(() => {
     registerWindowControls()
     createWindow()
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    createTray({
+      toggleMini: (icon) => void toggleMiniAt(icon),
+      openFull: () => void openFull(),
+      send: sendCommand
     })
+    app.on('activate', showWindow)
   })
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()

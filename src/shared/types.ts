@@ -42,10 +42,16 @@ export interface SpotifyStatus {
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
+export type PlayerCommand = 'toggle' | 'nextTrack' | 'previousTrack' | 'nextDisc' | 'previousDisc'
+
 export interface WindowBridge {
   /** True when this window opened as the mini player. */
   startsMini: boolean
   setMini(mini: boolean): Promise<void>
+  /** Called when the menu bar icon switches between the two players. */
+  onMini(listener: (mini: boolean) => void): () => void
+  onCommand(listener: (command: PlayerCommand) => void): () => void
+  nowPlaying(title: string, playing: boolean): Promise<void>
   minimize(): Promise<void>
   maximize(): Promise<void>
   close(): Promise<void>
