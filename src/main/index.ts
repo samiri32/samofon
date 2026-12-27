@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import type { Result, SpotifyStatus } from '../shared/types'
 import * as auth from './auth'
 import * as gifts from './gifts'
+import { pauseOnQuit } from './quit'
 import * as spotify from './spotify'
 import { createTray } from './tray'
 import { createWindow, openFull, registerWindowControls, sendCommand, showWindow, toggleMiniAt } from './window'
@@ -60,6 +61,7 @@ if (!app.requestSingleInstanceLock()) {
   })
   void app.whenReady().then(() => {
     registerWindowControls()
+    pauseOnQuit()
     gifts.receiveFromArguments(process.argv)
     app.on('browser-window-created', (_event, window) => window.on('closed', gifts.windowGone))
     createWindow()

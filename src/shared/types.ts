@@ -63,7 +63,8 @@ export interface WindowBridge {
   /** Called when the menu bar icon switches between the two players. */
   onMini(listener: (mini: boolean) => void): () => void
   onCommand(listener: (command: PlayerCommand) => void): () => void
-  nowPlaying(title: string, playing: boolean): Promise<void>
+  /** `spotify` is set only while one of our discs is playing there. */
+  nowPlaying(now: { title: string; playing: boolean; spotify: { contextUri: string | null } | null }): Promise<void>
   minimize(): Promise<void>
   maximize(): Promise<void>
   close(): Promise<void>

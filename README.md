@@ -46,7 +46,7 @@ other apps. Drag it anywhere. It reopens where you left it.
 
 Samofon also lives in the menu bar (the system tray on Windows). Click its icon
 to show or hide the mini player, or right-click it for controls and Quit. On a
-Mac, closing the window leaves Samofon running there.
+Mac, closing the window leaves Samofon running there. Quitting pauses its music.
 
 ## Keys
 

@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, screen, type Rectangle } from 'electron'
-import type { PlayerCommand } from '../shared/types'
+import type { PlayerCommand, WindowBridge } from '../shared/types'
+import { setPlaying } from './quit'
 import { setNowPlaying } from './tray'
 
 const FULL = { width: 1280, height: 780, minWidth: 820, minHeight: 600 }
@@ -104,8 +105,9 @@ export function registerWindowControls(): void {
   on('maximize', (window) => (window.isMaximized() ? window.unmaximize() : window.maximize()))
   on('close', (window) => window.close())
   on('now-playing', (_window, value) => {
-    const { title, playing } = value as { title: unknown; playing: unknown }
+    const { title, playing, spotify } = value as Parameters<WindowBridge['nowPlaying']>[0]
     setNowPlaying(String(title).slice(0, 80), playing === true)
+    setPlaying(spotify)
   })
   app.on('before-quit', () => (quitting = true))
 }

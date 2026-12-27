@@ -130,7 +130,15 @@ export function App() {
   }
 
   const song = track ? `${track.title} – ${track.artist}` : ''
-  useEffect(() => void window.appWindow.nowPlaying(song, phase === 'playing'), [song, phase])
+  const onSpotify = phase === 'playing' && disc !== null && disc.kind !== 'demo'
+  const contextUri = disc?.kind === 'mix' ? null : (disc?.uri ?? null)
+  useEffect(() => {
+    void window.appWindow.nowPlaying({
+      title: song,
+      playing: phase === 'playing',
+      spotify: onSpotify ? { contextUri } : null
+    })
+  }, [song, phase, onSpotify, contextUri])
 
   const switchMini = async (next: boolean) => {
     setOpen(false)
