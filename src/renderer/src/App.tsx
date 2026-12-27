@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { readGift, type Gift } from '../../shared/gift'
+import type { Result } from '../../shared/types'
 import { Drawer } from './Drawer'
 import { finishes, loadLook, saveLook } from './finishes'
+import { GiftCard } from './Gifts'
 import { Key } from './Key'
 import { MiniPlayer } from './MiniPlayer'
 import { Player } from './player'
@@ -18,6 +21,7 @@ export function App() {
   const [vertical, setVertical] = useState(() => localStorage.getItem('samofon.vertical') === 'yes')
   const [open, setOpen] = useState(false)
   const [mini, setMini] = useState(window.appWindow.startsMini)
+  const [gift, setGift] = useState<Gift | null>(null)
   const [look, setLook] = useState(loadLook)
   const { rack, page, current, phase, track } = state
   const disc = current === null ? null : rack[current]
@@ -63,9 +67,9 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') return setOpen(false)
+      if (event.key === 'Escape') return gift ? setGift(null) : setOpen(false)
       if (event.metaKey || event.ctrlKey || event.altKey) return
-      if (event.target instanceof HTMLInputElement) return
+      if (gift || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
       if (/^[1-6]$/.test(event.key)) pressSlot(Number(event.key) - 1)
       else if (event.key === ' ' && !(event.target instanceof HTMLButtonElement)) {
         event.preventDefault()
@@ -79,7 +83,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [pressSlot, open, mini])
+  }, [pressSlot, open, mini, gift])
 
   useEffect(() => {
     scene.current?.setFinish(finishes[look.finish], look.matchWall)
@@ -106,6 +110,25 @@ export function App() {
     }
   }, [])
 
+  const showGift = useCallback((result: Result<Gift | null>) => {
+    if (!result.ok) player.fail(result.error)
+    else if (result.value) setGift(result.value)
+  }, [])
+
+  useEffect(() => {
+    void window.gifts.waiting().then((result) => result && showGift(result))
+    return window.gifts.onOpened(showGift)
+  }, [showGift])
+
+  const dropGift = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      setGift(readGift(await file.text()))
+    } catch (error) {
+      player.fail(error instanceof Error ? error.message : 'That disc could not be opened.')
+    }
+  }
+
   const song = track ? `${track.title} – ${track.artist}` : ''
   useEffect(() => void window.appWindow.nowPlaying(song, phase === 'playing'), [song, phase])
 
@@ -120,7 +143,14 @@ export function App() {
   const pages = Math.ceil(rack.length / SLOTS)
 
   return (
-    <div className={mini ? 'app is-mini' : open ? 'app drawer-open' : 'app'}>
+    <div className={mini ? 'app is-mini' : open ? 'app drawer-open' : 'app'}
+      onDragOver={(event) => event.dataTransfer.types.includes('Files') && event.preventDefault()}
+      onDrop={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        void dropGift(event.dataTransfer.files[0])
+      }}
+    >
       {mini && <MiniPlayer player={player} state={state} onExpand={() => void switchMini(false)} />}
       <div className="titlebar" />
       {window.spotify.platform !== 'darwin' && (
@@ -195,7 +225,19 @@ export function App() {
         </div>
       </footer>
 
-      {open && <Drawer player={player} state={state} look={look} onLook={setLook} />}
+      {open && <Drawer player={player} state={state} look={look} onLook={setLook} onOpenGift={() => void window.gifts.choose().then(showGift)} />}
+      {gift && !mini && (
+        <GiftCard
+          gift={gift}
+          owned={rack.some((disc) => disc.uri === gift.uri)}
+          onClose={() => setGift(null)}
+          onAdd={(play) => {
+            const index = player.receive(gift)
+            setGift(null)
+            if (play) void player.select(index)
+          }}
+        />
+      )}
     </div>
   )
 }

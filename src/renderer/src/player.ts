@@ -1,3 +1,4 @@
+import type { Gift } from '../../shared/gift'
 import type { Disc, PlaybackState, PlayTarget, Result, Song } from '../../shared/types'
 import { demoRack, demoTracks } from './demo'
 import { discEnded, indexAfterMove, indexAfterRemoval, isOnDisc, pageOf, songIndex, slotOf, slotsForPage } from './rack'
@@ -160,7 +161,7 @@ export class Player {
   private printSong(track: PlaybackState | null): void {
     const { current, rack } = this.state
     const disc = current === null ? undefined : rack[current]
-    if (disc?.kind !== 'playlist' && disc?.kind !== 'mix') return
+    if ((disc?.kind !== 'playlist' && disc?.kind !== 'mix') || disc.cover) return
     this.mechanism?.print(slotOf(current!), { ...disc, imageUrl: track?.imageUrl ?? disc.imageUrl })
   }
 
@@ -372,15 +373,15 @@ export class Player {
     return uri
   }
 
-  updateMix(uri: string, change: { title?: string; songs?: Song[] }): void {
+  updateMix(uri: string, change: Partial<Pick<Disc, 'title' | 'songs' | 'cover' | 'note'>>): void {
     const index = this.state.rack.findIndex((disc) => disc.uri === uri)
     if (index < 0) return
     const disc = { ...this.state.rack[index], ...change }
     disc.songs = disc.songs?.slice(0, MIX_LIMIT)
-    disc.imageUrl = disc.songs?.[0]?.imageUrl
+    disc.imageUrl = disc.cover ?? disc.songs?.[0]?.imageUrl
     this.changeRack(this.state.rack.with(index, disc), this.state.current)
     const inUse = index === this.state.current && this.state.phase !== 'stopped'
-    if (pageOf(index) === this.state.page && !inUse) this.mechanism?.print(slotOf(index), disc)
+    if (pageOf(index) === this.state.page && (!inUse || disc.cover)) this.mechanism?.print(slotOf(index), disc)
   }
 
   remove(index: number): void {
@@ -407,13 +408,51 @@ export class Player {
     this.add(demoRack)
   }
 
+  private saveRack(): void {
+    try {
+      localStorage.setItem(RACK_KEY, JSON.stringify(this.state.rack))
+    } catch {
+      this.set({ error: 'The rack is too full to save. Remove a disc with its own cover.' })
+    }
+  }
+
+  /** Puts a gift in the rack and says where it went. */
+  receive(gift: Gift): number {
+    const { from, songs, cover, note, title, uri } = gift
+    this.add([
+      {
+        uri,
+        title,
+        artist: from ? `From ${from}` : 'A gift',
+        kind: 'mix',
+        imageUrl: cover ?? songs[0].imageUrl,
+        songs,
+        cover,
+        note,
+        gift: { from, heard: [] }
+      }
+    ])
+    return this.state.rack.findIndex((disc) => disc.uri === uri)
+  }
+
+  /** A gift's songs stay secret until they have been played. */
+  private hear(track: PlaybackState): void {
+    const { current, rack } = this.state
+    const disc = current === null ? undefined : rack[current]
+    if (!disc?.gift || !disc.songs) return
+    const uri = disc.songs[songIndex(disc.songs, track)]?.uri
+    if (!uri || disc.gift.heard.includes(uri)) return
+    this.set({ rack: rack.with(current!, { ...disc, gift: { ...disc.gift, heard: [...disc.gift.heard, uri] } }) })
+    this.saveRack()
+  }
+
   private changeRack(rack: Disc[], current: number | null): void {
     const before = this.state.current
     const away = before !== null && this.state.page !== pageOf(before)
     const lastPage = Math.max(0, pageOf(rack.length - 1))
     const page = current === null ? Math.min(this.state.page, lastPage) : pageOf(current)
     this.set({ rack, current, page })
-    localStorage.setItem(RACK_KEY, JSON.stringify(rack))
+    this.saveRack()
     const moves = current !== null && (current !== before || away)
     if (moves) this.mechanism?.release()
     this.mechanism?.setDiscs(slotsForPage(rack, page))
@@ -436,6 +475,7 @@ export class Player {
     if (result.ok) this.set(result.value)
   }
 
+  fail = (error: string) => this.set({ error })
   dismissError = () => this.set({ error: null })
 
   private syncSoon(): void {
@@ -484,6 +524,7 @@ export class Player {
       this.set({ track: this.numbered(now), volume: now.volume ?? this.state.volume })
       if (settled) this.set({ shuffle: now.shuffle, repeat: now.repeat })
       this.printSong(now)
+      this.hear(now)
       if (settled && playing !== (phase === 'playing')) {
         this.set({ phase: playing ? 'playing' : 'paused' })
         this.mechanism?.spin(playing)

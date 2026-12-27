@@ -5,6 +5,7 @@ const images = new Map<string, Promise<string | null>>()
 
 /** Cover art as a data URL, fetched once per address. */
 export function loadCover(url: string): Promise<string | null> {
+  if (url.startsWith('data:')) return Promise.resolve(url)
   let cover = images.get(url)
   if (!cover) {
     cover = window.spotify.image(url).then((result) => {

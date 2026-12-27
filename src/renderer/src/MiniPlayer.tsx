@@ -9,7 +9,7 @@ export function MiniPlayer({ player, state, onExpand }: { player: Player; state:
   const disc = current === null ? null : rack[current]
   const running = phase === 'playing' || phase === 'paused'
   // Playlists and mixes wear the current song's cover, as on the big player.
-  const songCover = disc?.kind === 'playlist' || disc?.kind === 'mix' ? track?.imageUrl : undefined
+  const songCover = !disc?.cover && (disc?.kind === 'playlist' || disc?.kind === 'mix') ? track?.imageUrl : undefined
   const detail = error ?? (track ? track.artist : disc ? disc.artist : 'Press play to start')
 
   return (

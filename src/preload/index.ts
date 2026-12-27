@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { SpotifyBridge, WindowBridge } from '../shared/types'
+import type { GiftBridge, SpotifyBridge, WindowBridge } from '../shared/types'
 
 const call =
   (channel: string) =>
@@ -46,5 +46,13 @@ const windowBridge: WindowBridge = {
   close: () => ipcRenderer.invoke('window:close')
 }
 
+const giftBridge: GiftBridge = {
+  save: (gift, as) => ipcRenderer.invoke('gift:save', gift, as),
+  choose: () => ipcRenderer.invoke('gift:choose'),
+  waiting: () => ipcRenderer.invoke('gift:waiting'),
+  onOpened: (listener) => listen('gift:opened', listener)
+}
+
+contextBridge.exposeInMainWorld('gifts', giftBridge)
 contextBridge.exposeInMainWorld('spotify', bridge)
 contextBridge.exposeInMainWorld('appWindow', windowBridge)

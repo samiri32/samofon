@@ -1,3 +1,5 @@
+import type { Gift } from './gift'
+
 export interface Song {
   uri: string
   title: string
@@ -18,8 +20,13 @@ export interface Disc {
   artist: string
   kind: 'album' | 'playlist' | 'demo' | 'mix'
   imageUrl?: string
-  /** Only on mix discs. */
+  /** The rest is only on mix discs. */
   songs?: Song[]
+  /** A cover someone chose or drew, as a data URL. */
+  cover?: string
+  note?: string
+  /** Set on a disc from someone else: who sent it, and which songs were heard. */
+  gift?: { from: string; heard: string[] }
 }
 
 export interface PlaybackState {
@@ -60,6 +67,15 @@ export interface WindowBridge {
   minimize(): Promise<void>
   maximize(): Promise<void>
   close(): Promise<void>
+}
+
+export interface GiftBridge {
+  /** False when the person cancels. */
+  save(gift: Gift, as: 'disc' | 'page'): Promise<Result<boolean>>
+  choose(): Promise<Result<Gift | null>>
+  /** A gift that was opened before the window was ready. */
+  waiting(): Promise<Result<Gift> | null>
+  onOpened(listener: (gift: Result<Gift>) => void): () => void
 }
 
 export interface SpotifyBridge {

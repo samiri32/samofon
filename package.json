@@ -33,11 +33,20 @@
           ]
         }
       ],
-      "category": "public.app-category.music", "identity": "-", "hardenedRuntime": false
+      "category": "public.app-category.music",
+      "identity": "-",
+      "hardenedRuntime": false
     },
     "win": {
       "target": "nsis"
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": "samofon",
+        "name": "Samofon Disc",
+        "role": "Editor"
+      }
+    ]
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

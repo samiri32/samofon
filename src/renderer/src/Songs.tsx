@@ -33,6 +33,7 @@ export function Songs({ player, state }: { player: Player; state: PlayerState })
   const { songs, error } = useSongs(disc, attempt)
   if (!disc || current === null) return <p>Play a disc to see its songs.</p>
 
+  const isSecret = (song: Song) => disc.gift !== undefined && !disc.gift.heard.includes(song.uri)
   const isPlaying = (song: Song) =>
     track !== null && (song.uri === track.songUri || (song.title === track.title && song.artist === track.artist))
 
@@ -47,6 +48,7 @@ export function Songs({ player, state }: { player: Player; state: PlayerState })
         </button>
       </div>
       <div className="row-head">{disc.title}</div>
+      {disc.gift && disc.note && <p className="note">{disc.note}</p>}
       {error && (
         <p>
           {error}{' '}
@@ -62,8 +64,8 @@ export function Songs({ player, state }: { player: Player; state: PlayerState })
             <button className="disc" onClick={() => void player.select(current, song.uri)}>
               <span className="number">{index + 1}</span>
               <span className="names">
-                <strong>{song.title}</strong>
-                <span>{song.artist}</span>
+                <strong>{isSecret(song) ? 'A surprise' : song.title}</strong>
+                <span>{isSecret(song) ? 'Shown once it plays' : song.artist}</span>
               </span>
             </button>
           </li>

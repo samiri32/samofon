@@ -161,8 +161,8 @@ function Library({ player, state }: { player: Player; state: PlayerState }) {
   )
 }
 
-export function Drawer(props: { player: Player; state: PlayerState; look: Look; onLook: (look: Look) => void }) {
-  const { player, state, look, onLook } = props
+export function Drawer(props: { player: Player; state: PlayerState; look: Look; onLook: (look: Look) => void; onOpenGift: () => void }) {
+  const { player, state, look, onLook, onOpenGift } = props
   const [dragged, setDragged] = useState<number | null>(null)
   const [tab, setTab] = useState<'rack' | 'add' | 'songs' | 'options'>('rack')
   const [editing, setEditing] = useState<string | null>(null)
@@ -213,9 +213,14 @@ export function Drawer(props: { player: Player; state: PlayerState; look: Look; 
           <Options player={player} state={state} look={look} onLook={onLook} />
         ) : tab === 'rack' ? (
           <>
-            <button className="outline" onClick={() => setEditing(player.createMix())}>
-              New mix disc
-            </button>
+            <div className="pair">
+              <button className="outline" onClick={() => setEditing(player.createMix())}>
+                New mix disc
+              </button>
+              <button className="outline" onClick={onOpenGift}>
+                Open a gift
+              </button>
+            </div>
             {state.rack.length === 0 && <p>The rack is empty. Add albums or playlists under Add discs.</p>}
             <ul>
               {state.rack.map((disc, index) => (
@@ -243,7 +248,7 @@ export function Drawer(props: { player: Player; state: PlayerState; look: Look; 
                       <span>{disc.artist}</span>
                     </span>
                   </button>
-                  {disc.kind === 'mix' && (
+                  {disc.kind === 'mix' && !disc.gift && (
                     <button className="link" aria-label={`Edit ${disc.title}`} onClick={() => setEditing(disc.uri)}>
                       Edit
                     </button>

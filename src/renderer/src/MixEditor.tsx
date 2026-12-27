@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { Disc, Song } from '../../shared/types'
+import { CoverMaker } from './CoverMaker'
 import { Cover } from './Drawer'
+import { GiveDisc } from './Gifts'
 import { MIX_LIMIT, type Player } from './player'
 
 interface Results {
@@ -145,6 +147,7 @@ function SongFinder({ picked, onToggle }: { picked: Song[]; onToggle: (song: Son
 
 export function MixEditor(props: { player: Player; mix: Disc; connected: boolean; onDone: () => void }) {
   const { player, mix, connected, onDone } = props
+  const [giving, setGiving] = useState(false)
   const songs = mix.songs ?? []
   const save = (next: Song[]) => player.updateMix(mix.uri, { songs: next })
   const toggle = (song: Song) => {
@@ -153,10 +156,15 @@ export function MixEditor(props: { player: Player; mix: Disc; connected: boolean
   }
   const swap = (index: number) => save(songs.with(index, songs[index + 1]).with(index + 1, songs[index]))
 
+  if (giving) return <GiveDisc player={player} mix={mix} onDone={() => setGiving(false)} />
+
   return (
     <>
       <nav>
         <button onClick={onDone}>‹ Done</button>
+        <button className="end" disabled={songs.length === 0} onClick={() => setGiving(true)}>
+          Give this disc
+        </button>
       </nav>
       <div className="scroll">
         <label className="field">
@@ -168,6 +176,8 @@ export function MixEditor(props: { player: Player; mix: Disc; connected: boolean
             onBlur={() => mix.title.trim() || player.updateMix(mix.uri, { title: 'My mix' })}
           />
         </label>
+        <div className="row-head">Cover</div>
+        <CoverMaker cover={mix.cover} onCover={(cover) => player.updateMix(mix.uri, { cover })} />
         <div className="row-head">
           <span>
             {songs.length === 1 ? '1 song' : `${songs.length} songs`}

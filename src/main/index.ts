@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import type { Result, SpotifyStatus } from '../shared/types'
 import * as auth from './auth'
+import * as gifts from './gifts'
 import * as spotify from './spotify'
 import { createTray } from './tray'
 import { createWindow, openFull, registerWindowControls, sendCommand, showWindow, toggleMiniAt } from './window'
@@ -8,7 +9,7 @@ import { createWindow, openFull, registerWindowControls, sendCommand, showWindow
 const status = (): SpotifyStatus => ({ clientId: auth.customClientId(), connected: auth.isConnected() })
 
 function handle<A extends unknown[], T>(channel: string, action: (...args: A) => T | Promise<T>): void {
-  ipcMain.handle(`spotify:${channel}`, async (_event, ...args): Promise<Result<T>> => {
+  ipcMain.handle(channel.includes(':') ? channel : `spotify:${channel}`, async (_event, ...args): Promise<Result<T>> => {
     try {
       return { ok: true, value: await action(...(args as A)) }
     } catch (error) {
@@ -45,14 +46,22 @@ handle('shuffle', spotify.shuffle)
 handle('repeat', spotify.repeat)
 handle('openDashboard', () => shell.openExternal('https://developer.spotify.com/dashboard'))
 
+handle('gift:save', gifts.save)
+handle('gift:choose', gifts.choose)
+ipcMain.handle('gift:waiting', gifts.takeWaiting)
+gifts.listenForFiles(() => void openFull())
+
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, args) => {
+    gifts.receiveFromArguments(args)
     showWindow()
   })
   void app.whenReady().then(() => {
     registerWindowControls()
+    gifts.receiveFromArguments(process.argv)
+    app.on('browser-window-created', (_event, window) => window.on('closed', gifts.windowGone))
     createWindow()
     createTray({
       toggleMini: (icon) => void toggleMiniAt(icon),

@@ -32,6 +32,13 @@ Mixes are saved on that computer only.
 - Drag discs in the rack to reorder them, or use Alt with the up and down keys.
 - **Options** has the finishes, the wall colour, the sounds and the sleep timer.
 
+## Give someone a disc
+
+Open a mix disc, choose or draw a cover, then **Give this disc**. Save it as a
+`.samofon` file for friends with Samofon, or as a web page for everyone else. The
+file holds the title, cover, note, your name and the list of songs, not the
+music itself.
+
 ## Mini player
 
 The **Mini player** button shrinks Samofon to a small window that stays on top of

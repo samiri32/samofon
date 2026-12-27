@@ -687,3 +687,169 @@ input.seek {
   gap: 10px;
   padding: 6px 0;
 }
+
+.drawer textarea {
+  padding: 10px 12px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #a9a69e;
+  border-radius: 4px;
+  resize: vertical;
+}
+
+.drawer nav .end {
+  margin-left: auto;
+  color: var(--ink);
+}
+
+.drawer nav button:disabled {
+  color: #a9a69e;
+}
+
+.field + .field {
+  margin-top: 16px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cover-maker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.cover-maker .cover {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+}
+
+.cover-maker .toggles {
+  flex: 1;
+}
+
+.pad-disc {
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.pad canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.swatches {
+  display: flex;
+  justify-content: space-between;
+  margin: 14px 0 6px;
+}
+
+.swatches button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgb(0 0 0 / 20%);
+  border-radius: 50%;
+}
+
+.swatches button[aria-pressed='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.gift-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  background: rgb(23 24 26 / 62%);
+}
+
+.gift {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  align-items: center;
+  gap: 36px;
+  width: min(700px, 90vw);
+  max-height: 86vh;
+  padding: 36px;
+  overflow-y: auto;
+  background: var(--paper);
+  border-radius: 6px;
+}
+
+.gift h1 {
+  margin: 2px 0 14px;
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.gift p {
+  margin: 0 0 14px;
+}
+
+.gift .note {
+  font-size: 16px;
+  user-select: text;
+}
+
+.gift .strong {
+  color: var(--panel-text);
+  background: var(--panel);
+  border-color: var(--panel);
+}
+
+.gift-disc {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: var(--amber);
+  border-radius: 50%;
+}
+
+.gift-disc img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: spin 9s linear infinite;
+}
+
+.gift-disc::after {
+  content: '';
+  position: absolute;
+  inset: 41%;
+  border: 14px solid #c9cbcd;
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gift-disc img {
+    animation: none;
+  }
+}
+
+.drawer input[type='range'] {
+  accent-color: var(--ink);
+}
