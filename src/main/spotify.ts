@@ -4,6 +4,8 @@ import { accessToken } from './auth'
 
 const API = 'https://api.spotify.com/v1'
 let blockedUntil = 0
+/** Waits before asking again when Spotify's servers fail for a moment. */
+const RETRY_DELAYS_MS = [500, 1500, 3000]
 
 interface Image {
   url: string
@@ -54,11 +56,12 @@ class ApiError extends Error {
 function describe(status: number, reason: string, message: string): string {
   if (reason === 'PREMIUM_REQUIRED' || /premium/i.test(message)) return 'Spotify Premium is needed to control playback.'
   if (reason === 'NO_ACTIVE_DEVICE') return 'Open Spotify on this computer, then try again.'
+  if (status >= 500) return `Spotify is having trouble right now (${status}).`
   if (status === 403) return `Spotify did not allow that${message ? `: ${message}` : '.'}`
   return `Spotify returned an error (${status}${message ? `: ${message}` : ''}).`
 }
 
-async function request<T>(method: string, path: string, body?: unknown, retried = false): Promise<T | null> {
+async function request<T>(method: string, path: string, body?: unknown, retried = false, attempt = 0): Promise<T | null> {
   const wait = blockedUntil - Date.now()
   if (wait > 0) throw new ApiError(429, 'RATE_LIMITED', `Spotify asked us to wait ${Math.ceil(wait / 1000)} seconds.`)
   const response = await fetch(API + path, {
@@ -67,7 +70,12 @@ async function request<T>(method: string, path: string, body?: unknown, retried 
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(12_000)
   })
-  if (response.status === 401 && !retried) return request(method, path, body, true)
+  if (response.status === 401 && !retried) return request(method, path, body, true, attempt)
+  // Only reads are repeated: a skip or play that did get through must not run twice.
+  if (response.status >= 500 && method === 'GET' && attempt < RETRY_DELAYS_MS.length) {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]))
+    return request(method, path, body, retried, attempt + 1)
+  }
   const text = await response.text()
   let data: unknown = null
   try {
@@ -105,13 +113,17 @@ const playlistDisc = (playlist: ApiPlaylist): Disc => ({
 })
 
 export async function library(): Promise<Disc[]> {
-  const [albums, playlists] = await Promise.all([
+  const [albums, playlists] = await Promise.allSettled([
     request<{ items: { album: ApiAlbum }[] }>('GET', '/me/albums?limit=50'),
     request<{ items: (ApiPlaylist | null)[] }>('GET', '/me/playlists?limit=50')
   ])
+  // One half failing should not hide the other.
+  if (albums.status === 'rejected' && playlists.status === 'rejected') throw albums.reason
+  const savedAlbums = albums.status === 'fulfilled' ? albums.value?.items : null
+  const savedPlaylists = playlists.status === 'fulfilled' ? playlists.value?.items : null
   return [
-    ...(albums?.items ?? []).map((item) => albumDisc(item.album)),
-    ...(playlists?.items ?? []).filter((item) => item !== null).map(playlistDisc)
+    ...(savedAlbums ?? []).map((item) => albumDisc(item.album)),
+    ...(savedPlaylists ?? []).filter((item) => item !== null).map(playlistDisc)
   ]
 }
 

@@ -69,6 +69,7 @@ function Library({ player, state }: { player: Player; state: PlayerState }) {
   const [query, setQuery] = useState('')
   const [discs, setDiscs] = useState<Disc[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const search = query.trim()
 
   useEffect(() => {
@@ -88,7 +89,7 @@ function Library({ player, state }: { player: Player; state: PlayerState }) {
       live = false
       window.clearTimeout(timer)
     }
-  }, [search])
+  }, [search, attempt])
 
   const loaded = new Set(state.rack.map((disc) => disc.uri))
   const fresh = discs?.filter((disc) => !loaded.has(disc.uri)) ?? []
@@ -110,7 +111,14 @@ function Library({ player, state }: { player: Player; state: PlayerState }) {
           </button>
         )}
       </div>
-      {error && <p>{error}</p>}
+      {error && (
+        <p>
+          {error}{' '}
+          <button className="link" onClick={() => setAttempt(attempt + 1)}>
+            Try again
+          </button>
+        </p>
+      )}
       {!discs && !error && <p>Loading…</p>}
       {discs?.length === 0 && <p>{search ? 'Nothing found.' : 'No saved albums or playlists yet. Search for one.'}</p>}
       <ul>
