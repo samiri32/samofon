@@ -8,10 +8,13 @@ time.
 
 ## Run it
 
-Needs Node.js 22.12 or newer.
+To just use Samofon, download it from the
+[releases page](https://github.com/samiri32/samofon/releases). To run the code, you need
+Node.js 22.12 or newer.
 
 ```bash
 npm install
+npx install-electron
 npm run dev
 ```
 
