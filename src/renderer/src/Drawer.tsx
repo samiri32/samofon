@@ -2,8 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react'
 import type { Disc } from '../../shared/types'
 import { demoThumb, loadCover } from './art'
 import { demoRack } from './demo'
+import type { Look } from './finishes'
 import { MixEditor } from './MixEditor'
+import { Options } from './Options'
 import type { Player, PlayerState } from './player'
+import { Songs } from './Songs'
 
 export function Cover({ disc }: { disc: Pick<Disc, 'kind' | 'uri' | 'imageUrl'> }) {
   const [source, setSource] = useState<string | null>(disc.kind === 'demo' ? demoThumb(disc.uri) : null)
@@ -158,8 +161,10 @@ function Library({ player, state }: { player: Player; state: PlayerState }) {
   )
 }
 
-export function Drawer({ player, state }: { player: Player; state: PlayerState }) {
-  const [tab, setTab] = useState<'rack' | 'add'>('rack')
+export function Drawer(props: { player: Player; state: PlayerState; look: Look; onLook: (look: Look) => void }) {
+  const { player, state, look, onLook } = props
+  const [dragged, setDragged] = useState<number | null>(null)
+  const [tab, setTab] = useState<'rack' | 'add' | 'songs' | 'options'>('rack')
   const [editing, setEditing] = useState<string | null>(null)
   const mix = state.rack.find((disc) => disc.uri === editing)
   // A mix exists only here, so throwing one away is worth a question.
@@ -192,19 +197,44 @@ export function Drawer({ player, state }: { player: Player; state: PlayerState }
           Rack ({state.rack.length})
         </button>
         <button aria-pressed={tab === 'add'} onClick={() => setTab('add')}>
-          Add from Spotify
+          Add discs
+        </button>
+        <button aria-pressed={tab === 'songs'} onClick={() => setTab('songs')}>
+          Songs
+        </button>
+        <button aria-pressed={tab === 'options'} onClick={() => setTab('options')}>
+          Options
         </button>
       </nav>
       <div className="scroll">
-        {tab === 'rack' ? (
+        {tab === 'songs' ? (
+          <Songs player={player} state={state} />
+        ) : tab === 'options' ? (
+          <Options player={player} state={state} look={look} onLook={onLook} />
+        ) : tab === 'rack' ? (
           <>
             <button className="outline" onClick={() => setEditing(player.createMix())}>
               New mix disc
             </button>
-            {state.rack.length === 0 && <p>The rack is empty. Add albums or playlists from Spotify.</p>}
+            {state.rack.length === 0 && <p>The rack is empty. Add albums or playlists under Add discs.</p>}
             <ul>
               {state.rack.map((disc, index) => (
-                <li key={disc.uri} className={index === state.current ? 'current' : undefined}>
+                <li
+                  key={disc.uri}
+                  className={index === state.current ? 'current' : undefined}
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = 'move'
+                    setDragged(index)
+                  }}
+                  onDragEnd={() => setDragged(null)}
+                  onDragOver={(event) => dragged !== null && event.preventDefault()}
+                  onDrop={() => dragged !== null && player.move(dragged, index)}
+                  onKeyDown={(event) => {
+                    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+                    if (event.altKey && step) player.move(index, index + step)
+                  }}
+                >
                   <button className="disc" onClick={() => void player.select(index)}>
                     <span className="number">{index + 1}</span>
                     <Cover disc={disc} />

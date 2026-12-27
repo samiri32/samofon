@@ -32,7 +32,7 @@ handle('disconnect', () => {
 handle('library', spotify.library)
 handle('search', (query: string) => spotify.search(String(query)))
 handle('searchSongs', (query: string) => spotify.searchSongs(String(query)))
-handle('albumSongs', (uri: string) => spotify.albumSongs(String(uri)))
+handle('discSongs', (uri: string) => spotify.discSongs(String(uri)))
 handle('image', (url: string) => spotify.image(String(url)))
 handle('playback', spotify.playback)
 handle('play', spotify.play)
@@ -40,6 +40,9 @@ handle('pause', spotify.pause)
 handle('next', spotify.next)
 handle('previous', spotify.previous)
 handle('volume', spotify.volume)
+handle('seek', spotify.seek)
+handle('shuffle', spotify.shuffle)
+handle('repeat', spotify.repeat)
 handle('openDashboard', () => shell.openExternal('https://developer.spotify.com/dashboard'))
 
 if (!app.requestSingleInstanceLock()) {

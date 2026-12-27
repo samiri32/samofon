@@ -1,4 +1,4 @@
-import type { Disc } from '../../shared/types'
+import type { Disc, Song } from '../../shared/types'
 
 interface DemoTrack {
   title: string
@@ -27,3 +27,8 @@ export const demoRack: Disc[] = catalogue.map(({ name, title, artist }) => ({
 
 export const demoTracks = (uri: string): DemoTrack[] =>
   catalogue.find(({ name }) => uri === `demo:${name}`)?.tracks ?? [track('Untitled', 180)]
+
+export const demoSongs = (uri: string): Song[] => {
+  const artist = catalogue.find(({ name }) => uri === `demo:${name}`)?.artist ?? ''
+  return demoTracks(uri).map(({ title }, index) => ({ uri: `${uri}#${index}`, title, artist }))
+}

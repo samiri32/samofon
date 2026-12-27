@@ -67,7 +67,7 @@ function SongFinder({ picked, onToggle }: { picked: Song[]; onToggle: (song: Son
     let live = true
     setAlbumSongs(null)
     setAlbumError(null)
-    void window.spotify.albumSongs(album.uri).then((result) => {
+    void window.spotify.discSongs(album.uri).then((result) => {
       if (!live) return
       if (result.ok) setAlbumSongs(result.value)
       else setAlbumError(result.error)
@@ -205,7 +205,7 @@ export function MixEditor(props: { player: Player; mix: Disc; connected: boolean
         {connected ? (
           <SongFinder picked={songs} onToggle={toggle} />
         ) : (
-          <p>Connect Spotify first, under Add from Spotify.</p>
+          <p>Connect Spotify first, under Add discs.</p>
         )}
       </div>
     </>

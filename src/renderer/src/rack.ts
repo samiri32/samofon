@@ -32,6 +32,15 @@ export function isOnDisc(disc: Disc, songs: Song[], now: PlaybackState): boolean
   return now.contextUri === disc.uri
 }
 
+/** Where a disc ends up when the one at `from` is moved to `to`. */
+export function indexAfterMove(index: number | null, from: number, to: number): number | null {
+  if (index === null) return null
+  if (index === from) return to
+  if (from < index && index <= to) return index - 1
+  if (to <= index && index < from) return index + 1
+  return index
+}
+
 const END_WINDOW_MS = 8000
 
 /**

@@ -1,8 +1,14 @@
 import type { Disc, PlaybackState, PlayTarget, Result, Song } from '../../shared/types'
 import { demoRack, demoTracks } from './demo'
-import { discEnded, indexAfterRemoval, isOnDisc, pageOf, songIndex, slotOf, slotsForPage } from './rack'
+import { discEnded, indexAfterMove, indexAfterRemoval, isOnDisc, pageOf, songIndex, slotOf, slotsForPage } from './rack'
 
 export type Phase = 'stopped' | 'changing' | 'playing' | 'paused'
+
+/** Pause after some minutes, or stop when the disc ends. */
+export interface Sleep {
+  after: number | 'disc'
+  at: number | null
+}
 
 export interface PlayerState {
   rack: Disc[]
@@ -11,6 +17,9 @@ export interface PlayerState {
   phase: Phase
   track: PlaybackState | null
   volume: number
+  shuffle: boolean
+  repeat: boolean
+  sleep: Sleep | null
   connected: boolean
   clientId: string
   error: string | null
@@ -53,6 +62,9 @@ export class Player {
     phase: 'stopped',
     track: null,
     volume: 60,
+    shuffle: false,
+    repeat: false,
+    sleep: null,
     connected: false,
     clientId: '',
     error: null
@@ -69,6 +81,7 @@ export class Player {
   private lastTick = performance.now()
   private syncing = false
   private volumeTimer = 0
+  private seekTimer = 0
   private browseTimer = 0
 
   subscribe = (listener: () => void) => {
@@ -183,7 +196,8 @@ export class Player {
     if (turn === this.turn && this.state.phase === 'playing') this.mechanism?.spin(true)
   }
 
-  async select(index: number): Promise<void> {
+  /** Plays a disc from its first song, or from the one given. */
+  async select(index: number, startAt?: string): Promise<void> {
     const disc = this.state.rack[index]
     if (!disc) return
     if (disc.kind === 'mix' && !disc.songs?.length) {
@@ -203,14 +217,16 @@ export class Player {
     if (turn !== this.turn) return
 
     if (isDemo(disc)) {
-      this.set({ phase: 'playing', track: this.demoTrack(disc, 0) })
+      this.set({ phase: 'playing', track: this.demoTrack(disc, Number(startAt?.split('#')[1] ?? 0)) })
     } else {
       if (!this.state.connected) {
         this.set({ phase: 'stopped', error: 'Connect Spotify to play this disc.' })
         return
       }
       this.mixSongs = disc.songs ?? []
-      const target: PlayTarget = disc.songs ? { songUris: disc.songs.map((song) => song.uri) } : { contextUri: disc.uri }
+      const target: PlayTarget = disc.songs
+        ? { songUris: disc.songs.map((song) => song.uri), startAt }
+        : { contextUri: disc.uri, startAt }
       const result = await this.command(turn, () => window.spotify.play(target))
       if (!result || turn !== this.turn) return
       if (!result.ok) {
@@ -235,6 +251,8 @@ export class Player {
       progressMs: 0,
       durationMs,
       volume: null,
+      shuffle: false,
+      repeat: this.state.repeat,
       deviceName: null
     }
   }
@@ -285,7 +303,13 @@ export class Player {
   }
 
   private async nextDisc(): Promise<void> {
-    const next = (this.state.current ?? -1) + 1
+    const { current, repeat, sleep } = this.state
+    if (sleep?.after === 'disc') {
+      this.set({ sleep: null })
+      return this.stop()
+    }
+    if (repeat && current !== null) return this.select(current)
+    const next = (current ?? -1) + 1
     if (next < this.state.rack.length) await this.select(next)
     else await this.stop()
   }
@@ -294,6 +318,36 @@ export class Player {
   async skipDisc(step: 1 | -1): Promise<void> {
     const { current } = this.state
     await this.select(current === null ? 0 : current + step)
+  }
+
+  seek(progressMs: number): void {
+    const { current, rack, track } = this.state
+    if (current === null || !track) return
+    this.set({ track: { ...track, progressMs } })
+    if (isDemo(rack[current])) return
+    // Keeps a sync from pulling the slider back while it is being dragged.
+    this.lastCommand = performance.now()
+    window.clearTimeout(this.seekTimer)
+    const turn = this.turn
+    this.seekTimer = window.setTimeout(async () => {
+      const result = await this.command(turn, () => window.spotify.seek(progressMs))
+      if (result && !result.ok) this.set({ error: result.error })
+    }, 250)
+  }
+
+  setShuffle = (shuffle: boolean) => this.setMode({ shuffle }, () => window.spotify.shuffle(shuffle))
+  setRepeat = (repeat: boolean) => this.setMode({ repeat }, () => window.spotify.repeat(repeat))
+
+  private async setMode(change: { shuffle: boolean } | { repeat: boolean }, send: () => Promise<Result<void>>): Promise<void> {
+    const { current, rack, shuffle, repeat } = this.state
+    this.set(change)
+    if (current === null || isDemo(rack[current])) return
+    const result = await this.command(null, send)
+    if (result && !result.ok) this.set({ shuffle, repeat, error: result.error })
+  }
+
+  setSleep(after: Sleep['after'] | null): void {
+    this.set({ sleep: after === null ? null : { after, at: after === 'disc' ? null : Date.now() + after * 60_000 } })
   }
 
   setVolume(volume: number): void {
@@ -337,6 +391,13 @@ export class Player {
     )
   }
 
+  move(from: number, to: number): void {
+    const rack = [...this.state.rack]
+    if (from === to || !rack[from] || !rack[to]) return
+    rack.splice(to, 0, ...rack.splice(from, 1))
+    this.changeRack(rack, indexAfterMove(this.state.current, from, to))
+  }
+
   clear(): void {
     void this.stop()
     this.changeRack([], null)
@@ -353,8 +414,10 @@ export class Player {
     const page = current === null ? Math.min(this.state.page, lastPage) : pageOf(current)
     this.set({ rack, current, page })
     localStorage.setItem(RACK_KEY, JSON.stringify(rack))
+    const moves = current !== null && (current !== before || away)
+    if (moves) this.mechanism?.release()
     this.mechanism?.setDiscs(slotsForPage(rack, page))
-    if (current !== null && (current !== before || away)) void this.settle(current)
+    if (moves) void this.settle(current)
   }
 
   async connect(clientId: string): Promise<boolean> {
@@ -383,7 +446,11 @@ export class Player {
     const now = performance.now()
     const elapsed = now - this.lastTick
     this.lastTick = now
-    const { phase, track, current, rack } = this.state
+    const { phase, track, current, rack, sleep } = this.state
+    if (sleep?.at && Date.now() >= sleep.at) {
+      this.set({ sleep: null })
+      if (phase === 'playing') return void this.toggle()
+    }
     if (current === null || (phase !== 'playing' && phase !== 'paused')) return
     if (phase === 'playing' && track) {
       const progressMs = Math.min(track.durationMs, track.progressMs + elapsed)
@@ -415,6 +482,7 @@ export class Player {
       // Straight after a command Spotify can still report the old play state.
       const settled = performance.now() - this.lastCommand > COMMAND_GRACE_MS
       this.set({ track: this.numbered(now), volume: now.volume ?? this.state.volume })
+      if (settled) this.set({ shuffle: now.shuffle, repeat: now.repeat })
       this.printSong(now)
       if (settled && playing !== (phase === 'playing')) {
         this.set({ phase: playing ? 'playing' : 'paused' })

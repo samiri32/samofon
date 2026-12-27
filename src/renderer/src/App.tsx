@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Drawer } from './Drawer'
+import { finishes, loadLook, saveLook } from './finishes'
 import { Key } from './Key'
 import { MiniPlayer } from './MiniPlayer'
 import { Player } from './player'
 import { SLOTS, formatTime } from './rack'
 import { PlayerScene } from './scene'
+import { Seek } from './Seek'
+import { setSounds } from './sound'
 
 const player = new Player()
 
@@ -15,6 +18,7 @@ export function App() {
   const [vertical, setVertical] = useState(() => localStorage.getItem('samofon.vertical') === 'yes')
   const [open, setOpen] = useState(false)
   const [mini, setMini] = useState(window.appWindow.startsMini)
+  const [look, setLook] = useState(loadLook)
   const { rack, page, current, phase, track } = state
   const disc = current === null ? null : rack[current]
   const running = phase === 'playing' || phase === 'paused'
@@ -77,6 +81,12 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [pressSlot, open, mini])
 
+  useEffect(() => {
+    scene.current?.setFinish(finishes[look.finish], look.matchWall)
+    setSounds(look.sounds)
+    saveLook(look)
+  }, [look])
+
   useEffect(() => scene.current?.setDrawing(!mini), [mini])
 
   useEffect(() => {
@@ -137,10 +147,11 @@ export function App() {
       )}
 
       <footer className="keypad">
+        <Seek player={player} track={track} />
         <div className="now">
           <strong>{track?.title ?? disc?.title ?? 'Pick a disc'}</strong>
           <span>
-            {track ? `${track.artist} · ${disc?.title}` : disc ? disc.artist : 'Click one, or press 1 to 6'}
+            {track ? `${formatTime(track.progressMs)} / ${formatTime(track.durationMs)} · ${track.artist} · ${disc?.title}` : disc ? disc.artist : 'Click one, or press 1 to 6'}
           </span>
         </div>
         <div className="transport">
@@ -184,7 +195,7 @@ export function App() {
         </div>
       </footer>
 
-      {open && <Drawer player={player} state={state} />}
+      {open && <Drawer player={player} state={state} look={look} onLook={setLook} />}
     </div>
   )
 }

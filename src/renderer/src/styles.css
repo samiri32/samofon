@@ -230,7 +230,7 @@ input[type='range'] {
 
 .drawer nav {
   display: flex;
-  gap: 22px;
+  gap: 20px;
   padding: 20px 20px 0;
   border-bottom: 1px solid var(--line);
 }
@@ -579,4 +579,111 @@ input[type='range'] {
   .mini-disc .cover {
     animation: none;
   }
+}
+
+input.seek {
+  --track: #3a3c3f;
+  position: absolute;
+  inset: -7px 6px auto;
+  width: calc(100% - 12px);
+  height: 16px;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+}
+
+.seek::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--amber) var(--played), var(--track) var(--played));
+}
+
+.seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--amber);
+  opacity: 0;
+}
+
+.seek:hover::-webkit-slider-thumb,
+.seek:focus-visible::-webkit-slider-thumb {
+  opacity: 1;
+}
+
+.seek:disabled {
+  visibility: hidden;
+}
+
+.now span {
+  font-variant-numeric: tabular-nums;
+}
+
+.mini .seek {
+  inset: auto 0 -6px;
+  width: 100%;
+  -webkit-app-region: no-drag;
+}
+
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.toggles button {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #a9a69e;
+  border-radius: 4px;
+}
+
+.toggles button[aria-pressed='true'] {
+  color: var(--panel-text);
+  background: var(--panel);
+  border-color: var(--panel);
+}
+
+.toggles button:disabled {
+  color: #a9a69e;
+  border-color: var(--line);
+}
+
+.options h2:first-child {
+  margin-top: 6px;
+}
+
+.finishes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.finishes button {
+  padding: 5px 5px 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+
+.finishes button[aria-pressed='true'] {
+  border-color: var(--ink);
+}
+
+.finishes span {
+  display: block;
+  height: 38px;
+  margin-bottom: 6px;
+  border: 1px solid rgb(0 0 0 / 15%);
+  border-radius: 2px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
 }

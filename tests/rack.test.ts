@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { discEnded, formatTime, indexAfterRemoval, isOnDisc, slotsForPage, songIndex } from '../src/renderer/src/rack'
+import { discEnded, formatTime, indexAfterMove, indexAfterRemoval, isOnDisc, slotsForPage, songIndex } from '../src/renderer/src/rack'
 import type { Disc, PlaybackState } from '../src/shared/types'
 
 const disc = (n: number): Disc => ({ uri: `spotify:album:${n}`, title: `${n}`, artist: '', kind: 'album' })
@@ -13,6 +13,8 @@ const at = (progressMs: number, change: Partial<PlaybackState> = {}): PlaybackSt
   progressMs,
   durationMs: 200_000,
   volume: null,
+  shuffle: false,
+  repeat: false,
   deviceName: null,
   ...change
 })
@@ -28,6 +30,16 @@ describe('rack pages', () => {
     expect(indexAfterRemoval(4, 6)).toBe(4)
     expect(indexAfterRemoval(4, 4)).toBeNull()
   })
+})
+
+it('follows the playing disc when the rack is reordered', () => {
+  const order = [0, 1, 2, 3, 4]
+  for (const from of order)
+    for (const to of order) {
+      const moved = [...order]
+      moved.splice(to, 0, ...moved.splice(from, 1))
+      for (const disc of order) expect(moved[indexAfterMove(disc, from, to)!]).toBe(disc)
+    }
 })
 
 describe('discEnded', () => {

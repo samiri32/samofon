@@ -1,6 +1,7 @@
 import { Cover } from './Drawer'
 import { Key } from './Key'
 import type { Player, PlayerState } from './player'
+import { Seek } from './Seek'
 
 /** The small window that floats above other apps. Drag it by any empty part. */
 export function MiniPlayer({ player, state, onExpand }: { player: Player; state: PlayerState; onExpand: () => void }) {
@@ -13,6 +14,7 @@ export function MiniPlayer({ player, state, onExpand }: { player: Player; state:
 
   return (
     <section className="mini" aria-label="Mini player">
+      <Seek player={player} track={track} />
       <div className={phase === 'playing' ? 'mini-disc spinning' : 'mini-disc'}>
         {disc && <Cover key={disc.uri} disc={{ ...disc, imageUrl: songCover ?? disc.imageUrl }} />}
       </div>

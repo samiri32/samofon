@@ -3,8 +3,10 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import type { Disc } from '../../shared/types'
 import { discArt } from './art'
+import { finishes, type Finish } from './finishes'
 import type { Mechanism } from './player'
 import { SLOTS } from './rack'
+import { playTravel } from './sound'
 
 const PITCH = 1.38
 const RADIUS = 0.6
@@ -16,6 +18,7 @@ const slotX = (slot: number) => (slot - (SLOTS - 1) / 2) * PITCH
 const TAU = Math.PI * 2
 const FOV = 26
 const LIFT = 0.12
+const LID_OPEN = -2.3
 const LED_ON = '#ff6a1f'
 const LED_OFF = '#3a1d10'
 
@@ -39,6 +42,7 @@ interface Slot {
   led: THREE.MeshBasicMaterial
   uri: string | null
   cover: string | undefined
+  tint: THREE.Color | null
   angle: number
   settle: { from: number; to: number; start: number } | null
   swap: number | null
@@ -71,6 +75,47 @@ const brushed = () =>
     }
   })
 
+/** Slanted window light that repeats sideways, so it can slide over the glass. */
+const reflections = () => {
+  const texture = canvasTexture(1024, 256, (c) => {
+    c.transform(1, 0, -0.55, 1, 0, 0)
+    for (const [x, width, strength] of [[180, 150, 0.5], [350, 34, 0.35], [690, 230, 0.4], [945, 22, 0.3]]) {
+      // Drawn once more a full width along, so the seam never shows.
+      for (const left of [x, x + 1024]) {
+        const fade = c.createLinearGradient(left, 0, left + width, 0)
+        fade.addColorStop(0, 'rgba(255,255,255,0)')
+        fade.addColorStop(0.25, `rgba(255,255,255,${strength})`)
+        fade.addColorStop(0.8, `rgba(255,255,255,${strength * 0.7})`)
+        fade.addColorStop(1, 'rgba(255,255,255,0)')
+        c.fillStyle = fade
+        c.fillRect(left, 0, width, 256)
+      }
+    }
+  })
+  texture.wrapS = THREE.RepeatWrapping
+  return texture
+}
+
+/** A wall colour in the cover's own hue, or null for grey covers. */
+function wallTint(cover: HTMLCanvasElement): THREE.Color | null {
+  const small = document.createElement('canvas')
+  small.width = small.height = 16
+  const c = small.getContext('2d', { willReadFrequently: true })!
+  c.drawImage(cover, 0, 0, 16, 16)
+  const { data } = c.getImageData(0, 0, 16, 16)
+  // Vivid pixels count for more, so a small bright shape can set the mood.
+  const sum = [0, 0, 0]
+  for (let i = 0; i < data.length; i += 4) {
+    const weight = 1 + Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2])
+    for (let part = 0; part < 3; part++) sum[part] += data[i + part] * weight
+  }
+  const most = Math.max(...sum) || 1
+  const mixed = new THREE.Color().setRGB(sum[0] / most, sum[1] / most, sum[2] / most, THREE.SRGBColorSpace)
+  const { h, s } = mixed.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace)
+  const vivid = most - Math.min(...sum) > most * 0.08
+  return vivid ? new THREE.Color().setHSL(h, Math.min(0.26, s), 0.62, THREE.SRGBColorSpace) : null
+}
+
 export class PlayerScene implements Mechanism {
   onSlot: (slot: number) => void = () => undefined
 
@@ -81,7 +126,26 @@ export class PlayerScene implements Mechanism {
   private carriage = new THREE.Group()
   private arm = new THREE.Group()
   private lid = new THREE.Group()
+  private glass = new THREE.MeshPhysicalMaterial({
+    color: '#4d5f62',
+    transparent: true,
+    roughness: 0.05,
+    clearcoat: 1,
+    depthWrite: false
+  })
+  private shine = new THREE.MeshBasicMaterial({
+    map: reflections(),
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  })
   private slots: Slot[] = []
+  private wallPaint = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.6 })
+  private shellPaint = new THREE.MeshPhysicalMaterial({ roughness: 0.38, clearcoat: 0.4 })
+  private stripPaint = new THREE.MeshStandardMaterial({ map: brushed(), metalness: 0.75, roughness: 0.42 })
+  private finish: Finish = finishes.graphite
+  private matchWall = false
+  private drawing = true
   private upright: THREE.Object3D[] = []
   private display: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture }
   private displayText: DisplayText = { disc: '-', track: '--', time: '-:--', title: '' }
@@ -95,6 +159,7 @@ export class PlayerScene implements Mechanism {
   private insets: Insets = { top: 0, bottom: 0, right: 0 }
   private view = { x: 0, y: 0, distance: 0 }
   private pointer = new THREE.Vector2()
+  private plainWall = new THREE.Color()
   private raycaster = new THREE.Raycaster()
   private last = performance.now()
   private observer: ResizeObserver
@@ -136,6 +201,7 @@ export class PlayerScene implements Mechanism {
 
   /** Drawing pauses while the mini player covers the scene. */
   setDrawing(on: boolean): void {
+    this.drawing = on
     this.last = performance.now()
     this.renderer.setAnimationLoop(on ? () => this.render() : null)
   }
@@ -168,7 +234,7 @@ export class PlayerScene implements Mechanism {
   private buildRoom(): void {
     const wall = this.mesh(
       new THREE.PlaneGeometry(80, 60),
-      new THREE.MeshStandardMaterial({ color: '#c4c1ba', roughness: 0.95, envMapIntensity: 0.6 }),
+      this.wallPaint,
       this.scene,
       0,
       0,
@@ -188,11 +254,9 @@ export class PlayerScene implements Mechanism {
 
   private buildBody(): void {
     const { width, height, depth } = BODY
-    const shell = new THREE.MeshPhysicalMaterial({ color: '#17181a', roughness: 0.38, metalness: 0.3, clearcoat: 0.4 })
-    this.mesh(new RoundedBoxGeometry(width, height, depth, 5, 0.07), shell, this.unit, 0, 0, -depth / 2)
+    this.mesh(new RoundedBoxGeometry(width, height, depth, 5, 0.07), this.shellPaint, this.unit, 0, 0, -depth / 2)
 
-    const metal = new THREE.MeshStandardMaterial({ map: brushed(), metalness: 0.75, roughness: 0.42 })
-    this.mesh(new RoundedBoxGeometry(width - 0.12, 0.5, 0.1, 4, 0.03), metal, this.unit, 0, -0.93, 0.03)
+    this.mesh(new RoundedBoxGeometry(width - 0.12, 0.5, 0.1, 4, 0.03), this.stripPaint, this.unit, 0, -0.93, 0.03)
 
     const rail = new THREE.MeshStandardMaterial({ color: '#a9abad', metalness: 1, roughness: 0.25 })
     for (const y of [1.08, -0.62]) {
@@ -283,7 +347,7 @@ export class PlayerScene implements Mechanism {
     numeral.userData.slot = index
     this.upright.push(numeral)
 
-    this.slots.push({ group, spinner, face, led, uri: null, cover: undefined, angle: 0, settle: null, swap: null })
+    this.slots.push({ group, spinner, face, led, uri: null, cover: undefined, tint: null, angle: 0, settle: null, swap: null })
   }
 
   private buildCarriage(): void {
@@ -311,26 +375,49 @@ export class PlayerScene implements Mechanism {
   }
 
   private buildLid(): void {
-    const glass = new THREE.MeshPhysicalMaterial({
-      color: '#dfe7ea',
-      transparent: true,
-      opacity: 0.035,
-      roughness: 0.04,
-      depthWrite: false
-    })
     const width = BODY.width - 0.42
-    const pane = this.mesh(new RoundedBoxGeometry(width, 1.82, 0.03, 3, 0.012), glass, this.lid, 0, -0.91, 0)
-    const trim = this.mesh(
-      new RoundedBoxGeometry(width, 0.035, 0.05, 3, 0.012),
-      new THREE.MeshStandardMaterial({ color: '#c3c5c6', metalness: 0.9, roughness: 0.3 }),
-      this.lid,
-      0,
-      -1.82,
-      0
-    )
-    pane.castShadow = trim.castShadow = false
+    const height = 1.82
+    this.mesh(new RoundedBoxGeometry(width, height, 0.045, 3, 0.015), this.glass, this.lid, 0, -height / 2, 0)
+
+    // Light gathers in the rim of real glass, so the edges are its brightest part.
+    const rim = new THREE.MeshPhysicalMaterial({
+      color: '#cfe8e2',
+      emissive: '#7fa8a0',
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.72,
+      roughness: 0.12,
+      clearcoat: 1
+    })
+    for (const side of [-1, 1]) {
+      this.mesh(new RoundedBoxGeometry(0.028, height, 0.05, 2, 0.01), rim, this.lid, (side * width) / 2, -height / 2, 0)
+    }
+    this.mesh(new RoundedBoxGeometry(width, 0.028, 0.05, 2, 0.01), rim, this.lid, 0, -height, 0)
+
+    const steel = new THREE.MeshStandardMaterial({ color: '#c3c5c6', metalness: 0.9, roughness: 0.28 })
+    this.mesh(new RoundedBoxGeometry(1.1, 0.05, 0.075, 3, 0.02), steel, this.lid, 0, -height + 0.02, 0)
+    for (const x of [-3.2, 3.2]) {
+      const hinge = this.mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.5, 24), steel, this.lid, x, 0, 0)
+      hinge.rotation.z = Math.PI / 2
+    }
+
+    // Reflections sit on both faces, because the lid shows its back when open.
+    for (const z of [-0.026, 0.026]) {
+      this.mesh(new THREE.PlaneGeometry(width - 0.04, height - 0.04), this.shine, this.lid, 0, -height / 2, z)
+    }
+    this.lid.traverse((part) => {
+      part.castShadow = part.receiveShadow = false
+    })
     this.lid.position.set(0, 1.18, 0.44)
     this.unit.add(this.lid)
+  }
+
+  /** Smoky and reflective when raised, nearly clear over the covers when shut. */
+  private lightGlass(): void {
+    const raised = clamp01(this.lid.rotation.x / LID_OPEN)
+    this.glass.opacity = 0.05 + raised * 0.2
+    this.shine.opacity = 0.1 + raised * 0.42
+    this.shine.map!.offset.x = raised * 0.55 + this.camera.position.x * 0.05
   }
 
   // Mechanism
@@ -367,6 +454,7 @@ export class PlayerScene implements Mechanism {
 
   /** Ring UVs span the ring's own square, so the art fills the disc face. */
   private paint(slot: Slot, canvas: HTMLCanvasElement): void {
+    slot.tint = wallTint(canvas)
     const texture = new THREE.CanvasTexture(canvas)
     texture.colorSpace = THREE.SRGBColorSpace
     texture.anisotropy = 8
@@ -386,6 +474,7 @@ export class PlayerScene implements Mechanism {
     const duration = this.calm ? 50 : distance < 0.01 ? 250 : 750 + distance * 130
     this.activeSlot = slot
     this.released = false
+    if (this.drawing) playTravel(delay, duration, distance > 0.01)
     this.travel = { from, to, start: performance.now(), delay, duration, lift: this.arm.position.z / LIFT }
     return new Promise((resolve) =>
       window.setTimeout(() => {
@@ -426,6 +515,14 @@ export class PlayerScene implements Mechanism {
     if (old.disc === text.disc && old.track === text.track && old.time === text.time && old.title === text.title) return
     this.displayText = text
     this.drawDisplay()
+  }
+
+  setFinish(finish: Finish, matchWall: boolean): void {
+    this.finish = finish
+    this.matchWall = matchWall
+    this.shellPaint.color.set(finish.shell)
+    this.shellPaint.metalness = finish.metalness
+    this.stripPaint.color.set(finish.strip)
   }
 
   setVertical(vertical: boolean): void {
@@ -559,7 +656,8 @@ export class PlayerScene implements Mechanism {
     const follow = this.calm ? 1 : 1 - Math.exp(-dt * 5)
     this.unit.rotation.z += ((this.vertical ? -Math.PI / 2 : 0) - this.unit.rotation.z) * follow
     const swapping = this.slots.some(({ swap }) => swap !== null)
-    this.lid.rotation.x += ((this.lidOpen || swapping ? -1.95 : 0) - this.lid.rotation.x) * (this.calm ? 1 : 1 - Math.exp(-dt * 6))
+    this.lid.rotation.x += ((this.lidOpen || swapping ? LID_OPEN : 0) - this.lid.rotation.x) * (this.calm ? 1 : 1 - Math.exp(-dt * 6))
+    this.lightGlass()
     for (const object of this.upright) object.rotation.z = -this.unit.rotation.z
 
     if (this.travel) {
@@ -592,6 +690,9 @@ export class PlayerScene implements Mechanism {
       }
       slot.led.color.set(index === this.activeSlot ? LED_ON : LED_OFF)
     })
+
+    const tint = this.matchWall && this.activeSlot !== null ? this.slots[this.activeSlot].tint : null
+    this.wallPaint.color.lerp(tint ?? this.plainWall.set(this.finish.wall), this.calm ? 1 : 1 - Math.exp(-dt * 3))
 
     this.placeCamera(dt)
     this.renderer.render(this.scene, this.camera)

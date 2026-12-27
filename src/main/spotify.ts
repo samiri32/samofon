@@ -38,6 +38,8 @@ interface ApiDevice {
 interface ApiPlayback {
   is_playing: boolean
   progress_ms: number | null
+  shuffle_state?: boolean
+  repeat_state?: 'off' | 'track' | 'context'
   context: { uri: string } | null
   device: { name: string; volume_percent: number | null } | null
   item: {
@@ -159,7 +161,7 @@ export async function searchSongs(query: string): Promise<Song[]> {
     .map((item) => ({ uri: item.uri, title: item.name, artist: names(item.artists), imageUrl: cover(item.album?.images ?? null) }))
 }
 
-export async function albumSongs(uri: string): Promise<Song[]> {
+async function albumSongs(uri: string): Promise<Song[]> {
   const id = /^spotify:album:([A-Za-z0-9]+)$/.exec(uri)?.[1]
   if (!id) throw new Error('That album could not be opened.')
   const album = await request<ApiAlbum & { tracks: { items: ApiTrack[]; total: number } }>('GET', `/albums/${id}`)
@@ -171,6 +173,34 @@ export async function albumSongs(uri: string): Promise<Song[]> {
     tracks.push(...page.items)
   }
   return tracks.map((item) => ({ uri: item.uri, title: item.name, artist: names(item.artists), imageUrl: cover(album.images) }))
+}
+
+const PLAYLIST_SONGS = 200
+
+async function playlistSongs(id: string): Promise<Song[]> {
+  type Entry = { item?: ApiTrack | null; track?: ApiTrack | null }
+  const songs: Song[] = []
+  try {
+    for (let offset = 0; offset < PLAYLIST_SONGS; offset += 50) {
+      const page = await request<{ items?: Entry[]; next: string | null }>('GET', `/playlists/${id}/items?limit=50&offset=${offset}`)
+      for (const entry of page?.items ?? []) {
+        const song = entry.item ?? entry.track
+        // Podcast episodes and files from someone's computer cannot be picked.
+        if (!song?.uri.startsWith('spotify:track:')) continue
+        songs.push({ uri: song.uri, title: song.name, artist: names(song.artists), imageUrl: cover(song.album?.images ?? null) })
+      }
+      if (!page?.next) break
+    }
+  } catch (error) {
+    if (!(error instanceof ApiError) || (error.status !== 403 && error.status !== 404)) throw error
+    throw new Error('Spotify only shares the song list of your own playlists. This one still plays as usual.')
+  }
+  return songs
+}
+
+export async function discSongs(uri: string): Promise<Song[]> {
+  const playlist = /^spotify:playlist:([A-Za-z0-9]+)$/.exec(uri)?.[1]
+  return playlist ? playlistSongs(playlist) : albumSongs(uri)
 }
 
 /** Loads cover art here so the window itself never needs network access. */
@@ -199,6 +229,8 @@ export async function playback(): Promise<PlaybackState | null> {
     progressMs: state.progress_ms ?? 0,
     durationMs: state.item?.duration_ms ?? 0,
     volume: state.device?.volume_percent ?? null,
+    shuffle: state.shuffle_state ?? false,
+    repeat: (state.repeat_state ?? 'off') !== 'off',
     deviceName: state.device?.name ?? null
   }
 }
@@ -226,12 +258,14 @@ async function requireDevice(): Promise<string> {
 
 /** Spotify resumes where a disc was left unless it is told where to start. */
 function startOf(target: PlayTarget): object {
-  const start = { offset: { position: 0 }, position_ms: 0 }
+  const { startAt } = target
+  if (startAt !== undefined && !/^spotify:track:[A-Za-z0-9]+$/.test(startAt)) throw new Error('That song cannot be played on Spotify.')
   if ('contextUri' in target && /^spotify:(album|playlist):[A-Za-z0-9]+$/.test(target.contextUri)) {
-    return { context_uri: target.contextUri, ...start }
+    return { context_uri: target.contextUri, offset: startAt ? { uri: startAt } : { position: 0 }, position_ms: 0 }
   }
   if ('songUris' in target && target.songUris.length && target.songUris.every((uri) => /^spotify:track:[A-Za-z0-9]+$/.test(uri))) {
-    return { uris: target.songUris, ...start }
+    const position = startAt ? Math.max(0, target.songUris.indexOf(startAt)) : 0
+    return { uris: target.songUris, offset: { position }, position_ms: 0 }
   }
   throw new Error('That disc cannot be played on Spotify.')
 }
@@ -258,4 +292,16 @@ export const previous = () => request('POST', '/me/player/previous').then(() => 
 export async function volume(percent: number): Promise<void> {
   const value = Math.round(Math.min(100, Math.max(0, Number(percent) || 0)))
   await request('PUT', `/me/player/volume?volume_percent=${value}`)
+}
+
+export async function seek(ms: number): Promise<void> {
+  await request('PUT', `/me/player/seek?position_ms=${Math.max(0, Math.round(Number(ms) || 0))}`)
+}
+
+export async function shuffle(on: boolean): Promise<void> {
+  await request('PUT', `/me/player/shuffle?state=${on === true}`)
+}
+
+export async function repeat(on: boolean): Promise<void> {
+  await request('PUT', `/me/player/repeat?state=${on === true ? 'context' : 'off'}`)
 }

@@ -6,7 +6,10 @@ export interface Song {
 }
 
 /** What to load from the start: a whole album or playlist, or chosen songs. */
-export type PlayTarget = { contextUri: string } | { songUris: string[] }
+export type PlayTarget = ({ contextUri: string } | { songUris: string[] }) & {
+  /** The song to begin with, when it is not the first. */
+  startAt?: string
+}
 
 export interface Disc {
   /** Spotify context URI, `demo:<name>` for a built-in disc, or `mix:<id>`. */
@@ -31,6 +34,8 @@ export interface PlaybackState {
   progressMs: number
   durationMs: number
   volume: number | null
+  shuffle: boolean
+  repeat: boolean
   deviceName: string | null
 }
 
@@ -67,7 +72,8 @@ export interface SpotifyBridge {
   library(): Promise<Result<Disc[]>>
   search(query: string): Promise<Result<Disc[]>>
   searchSongs(query: string): Promise<Result<Song[]>>
-  albumSongs(uri: string): Promise<Result<Song[]>>
+  /** The songs on an album or playlist. */
+  discSongs(uri: string): Promise<Result<Song[]>>
   image(url: string): Promise<Result<string>>
   playback(): Promise<Result<PlaybackState | null>>
   /** Starts from the first song, or resumes when nothing is given. */
@@ -76,5 +82,8 @@ export interface SpotifyBridge {
   next(): Promise<Result<void>>
   previous(): Promise<Result<void>>
   volume(percent: number): Promise<Result<void>>
+  seek(ms: number): Promise<Result<void>>
+  shuffle(on: boolean): Promise<Result<void>>
+  repeat(on: boolean): Promise<Result<void>>
   openDashboard(): Promise<Result<void>>
 }
