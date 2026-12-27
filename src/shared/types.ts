@@ -63,6 +63,12 @@ export interface WindowBridge {
   /** Called when the menu bar icon switches between the two players. */
   onMini(listener: (mini: boolean) => void): () => void
   onCommand(listener: (command: PlayerCommand) => void): () => void
+  /** Called as the mini player grows to show the rack (to its left when `left`) or shrinks back. */
+  onRack(listener: (rack: { open: boolean; left: boolean }) => void): () => void
+  /** How wide the mini player's row of discs is, so the window can grow to fit it. */
+  setRackWidth(width: number): Promise<void>
+  /** Rolls the discs back in, and keeps them in until the cursor leaves the window. */
+  closeRack(): Promise<void>
   /** `spotify` is set only while one of our discs is playing there. */
   nowPlaying(now: { title: string; playing: boolean; spotify: { contextUri: string | null } | null }): Promise<void>
   minimize(): Promise<void>
