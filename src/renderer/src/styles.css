@@ -211,6 +211,7 @@ input[type='range'] {
 }
 
 .drawer {
+  -webkit-app-region: no-drag;
   position: fixed;
   inset: 0 0 0 auto;
   width: 380px;
@@ -446,4 +447,136 @@ input[type='range'] {
 .setup summary {
   color: var(--muted);
   cursor: pointer;
+}
+
+.window-buttons {
+  position: fixed;
+  z-index: 4;
+  top: 0;
+  right: 0;
+  display: flex;
+  -webkit-app-region: no-drag;
+}
+
+.window-buttons button {
+  width: 46px;
+  height: 32px;
+  font-size: 16px;
+}
+
+.window-buttons button:hover {
+  background: rgb(0 0 0 / 10%);
+}
+
+.is-mini .stage,
+.is-mini .titlebar,
+.is-mini .window-buttons,
+.is-mini .keypad,
+.is-mini .notice {
+  display: none;
+}
+
+.mini {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 10px 0 14px;
+  color: var(--panel-text);
+  background: var(--panel);
+  -webkit-app-region: drag;
+}
+
+.mini button {
+  -webkit-app-region: no-drag;
+}
+
+.mini-disc {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  flex: none;
+  border-radius: 50%;
+  background: #0c0d0e;
+  overflow: hidden;
+}
+
+.mini-disc .cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  animation: spin 2.4s linear infinite paused;
+}
+
+.mini-disc.spinning .cover {
+  animation-play-state: running;
+}
+
+.mini-disc::after {
+  content: '';
+  position: absolute;
+  inset: 33px;
+  border: 5px solid #c9cbcd;
+  border-radius: 50%;
+  background: var(--panel);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.mini-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.mini-head,
+.mini-keys,
+.mini-changer {
+  display: flex;
+  align-items: center;
+}
+
+.mini-head .now {
+  flex: 1;
+}
+
+.mini .now strong {
+  font-size: 14px;
+}
+
+.mini .key {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+
+.mini .key svg {
+  width: 18px;
+}
+
+.mini-keys {
+  margin: 4px 0 0 -8px;
+}
+
+.mini-changer {
+  margin-left: auto;
+  color: var(--panel-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-changer .key {
+  width: 26px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini-disc .cover {
+    animation: none;
+  }
 }

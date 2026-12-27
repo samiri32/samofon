@@ -42,6 +42,15 @@ export interface SpotifyStatus {
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
+export interface WindowBridge {
+  /** True when this window opened as the mini player. */
+  startsMini: boolean
+  setMini(mini: boolean): Promise<void>
+  minimize(): Promise<void>
+  maximize(): Promise<void>
+  close(): Promise<void>
+}
+
 export interface SpotifyBridge {
   platform: string
   redirectUri: string

@@ -1,37 +1,12 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Drawer } from './Drawer'
+import { Key } from './Key'
+import { MiniPlayer } from './MiniPlayer'
 import { Player } from './player'
 import { SLOTS, formatTime } from './rack'
 import { PlayerScene } from './scene'
 
 const player = new Player()
-
-const icons = {
-  previous: 'M6 5h2v14H6zM19 5v14L9 12z',
-  next: 'M16 5h2v14h-2zM5 5v14l10-7z',
-  play: 'M7 4.5v15l12-7.5z',
-  pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z',
-  stop: 'M6 6h12v12H6z',
-  earlier: 'M15 5l1.6 1.6L11.2 12l5.4 5.4L15 19l-7-7z',
-  later: 'M9 5L7.4 6.6l5.4 5.4-5.4 5.4L9 19l7-7z',
-  turn: 'M4 7h9v10H4zm2 2v6h5V9zM15 5a6 6 0 0 1 5 6h2l-3 4-3-4h2a4 4 0 0 0-3-4z'
-}
-
-function Key(props: { label: string; icon: keyof typeof icons; onPress: () => void; disabled?: boolean; main?: boolean }) {
-  return (
-    <button
-      className={props.main ? 'key key-main' : 'key'}
-      aria-label={props.label}
-      title={props.label}
-      disabled={props.disabled}
-      onClick={props.onPress}
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d={icons[props.icon]} fillRule="evenodd" />
-      </svg>
-    </button>
-  )
-}
 
 export function App() {
   const state = useSyncExternalStore(player.subscribe, player.snapshot)
@@ -39,6 +14,7 @@ export function App() {
   const scene = useRef<PlayerScene | null>(null)
   const [vertical, setVertical] = useState(() => localStorage.getItem('samofon.vertical') === 'yes')
   const [open, setOpen] = useState(false)
+  const [mini, setMini] = useState(window.appWindow.startsMini)
   const { rack, page, current, phase, track } = state
   const disc = current === null ? null : rack[current]
   const running = phase === 'playing' || phase === 'paused'
@@ -92,18 +68,44 @@ export function App() {
         void player.toggle()
       } else if (event.key === 'ArrowRight') void player.skip(1)
       else if (event.key === 'ArrowLeft') void player.skip(-1)
+      else if (event.key === 'ArrowDown' && mini) void player.skipDisc(1)
+      else if (event.key === 'ArrowUp' && mini) void player.skipDisc(-1)
       else if (event.key === 'ArrowDown' && !open) player.browse(1)
       else if (event.key === 'ArrowUp' && !open) player.browse(-1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [pressSlot, open])
+  }, [pressSlot, open, mini])
+
+  useEffect(() => scene.current?.setDrawing(!mini), [mini])
+
+  const switchMini = async (next: boolean) => {
+    setOpen(false)
+    // Shrink the contents first and grow them last, so neither is seen cut off.
+    if (next) setMini(true)
+    await window.appWindow.setMini(next)
+    if (!next) setMini(false)
+  }
 
   const pages = Math.ceil(rack.length / SLOTS)
 
   return (
-    <div className={open ? 'app drawer-open' : 'app'}>
+    <div className={mini ? 'app is-mini' : open ? 'app drawer-open' : 'app'}>
+      {mini && <MiniPlayer player={player} state={state} onExpand={() => void switchMini(false)} />}
       <div className="titlebar" />
+      {window.spotify.platform !== 'darwin' && (
+        <div className="window-buttons">
+          <button aria-label="Minimize" onClick={() => void window.appWindow.minimize()}>
+            –
+          </button>
+          <button aria-label="Maximize" onClick={() => void window.appWindow.maximize()}>
+            □
+          </button>
+          <button aria-label="Close" onClick={() => void window.appWindow.close()}>
+            ×
+          </button>
+        </div>
+      )}
       <div className="stage" ref={stage} />
 
       {state.error && (
@@ -154,6 +156,7 @@ export function App() {
               onChange={(event) => player.setVolume(Number(event.target.value))}
             />
           )}
+          <Key label="Mini player" icon="shrink" onPress={() => void switchMini(true)} />
           <Key label={vertical ? 'Lay flat' : 'Stand upright'} icon="turn" onPress={() => setVertical(!vertical)} />
           <button className="rack-button" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? 'Close rack' : 'Open rack'}

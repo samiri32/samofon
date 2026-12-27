@@ -131,7 +131,13 @@ export class PlayerScene implements Mechanism {
     this.resize()
     host.addEventListener('pointermove', this.onPointerMove)
     host.addEventListener('click', this.onClick)
-    this.renderer.setAnimationLoop(() => this.render())
+    this.setDrawing(true)
+  }
+
+  /** Drawing pauses while the mini player covers the scene. */
+  setDrawing(on: boolean): void {
+    this.last = performance.now()
+    this.renderer.setAnimationLoop(on ? () => this.render() : null)
   }
 
   dispose(): void {

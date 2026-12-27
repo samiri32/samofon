@@ -290,6 +290,12 @@ export class Player {
     else await this.stop()
   }
 
+  /** Plays the disc before or after this one. */
+  async skipDisc(step: 1 | -1): Promise<void> {
+    const { current } = this.state
+    await this.select(current === null ? 0 : current + step)
+  }
+
   setVolume(volume: number): void {
     this.set({ volume })
     if (!this.state.connected) return

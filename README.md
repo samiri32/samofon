@@ -26,6 +26,11 @@ their own under **Use your own Client ID**.
 A disc can also be a mix of songs you pick: **Open rack**, then **New mix disc**.
 Mixes are saved on that computer only.
 
+## Mini player
+
+The **Mini player** button shrinks Samofon to a small window that stays on top of
+other apps. Drag it anywhere. It reopens where you left it.
+
 ## Keys
 
 | Key | Action |
@@ -33,7 +38,7 @@ Mixes are saved on that computer only.
 | 1 to 6 | Play that disc |
 | Space | Play or pause |
 | Left, Right | Previous or next track |
-| Up, Down | Flip through the rack, six discs at a time |
+| Up, Down | Flip through the rack, six discs at a time. In the mini player, change disc |
 
 ## Build an app
 

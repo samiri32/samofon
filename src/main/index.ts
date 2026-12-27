@@ -1,8 +1,8 @@
-import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import type { Result, SpotifyStatus } from '../shared/types'
 import * as auth from './auth'
 import * as spotify from './spotify'
+import { createWindow, registerWindowControls } from './window'
 
 const status = (): SpotifyStatus => ({ clientId: auth.customClientId(), connected: auth.isConnected() })
 
@@ -41,34 +41,6 @@ handle('previous', spotify.previous)
 handle('volume', spotify.volume)
 handle('openDashboard', () => shell.openExternal('https://developer.spotify.com/dashboard'))
 
-function createWindow(): void {
-  const window = new BrowserWindow({
-    width: 1280,
-    height: 780,
-    minWidth: 820,
-    minHeight: 600,
-    show: false,
-    title: 'Samofon',
-    backgroundColor: '#cfccc6',
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      sandbox: true,
-      contextIsolation: true,
-      // Discs must still change over while the window is hidden.
-      backgroundThrottling: false
-    }
-  })
-  window.once('ready-to-show', () => window.show())
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  window.webContents.on('will-navigate', (event) => event.preventDefault())
-
-  const devUrl = process.env.ELECTRON_RENDERER_URL
-  if (!app.isPackaged && devUrl) void window.loadURL(devUrl)
-  else void window.loadFile(join(__dirname, '../renderer/index.html'))
-}
-
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
@@ -78,6 +50,7 @@ if (!app.requestSingleInstanceLock()) {
     window?.focus()
   })
   void app.whenReady().then(() => {
+    registerWindowControls()
     createWindow()
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
