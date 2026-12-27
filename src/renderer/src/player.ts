@@ -1,6 +1,6 @@
-import type { Disc, PlaybackState, Result } from '../../shared/types'
+import type { Disc, PlaybackState, PlayTarget, Result, Song } from '../../shared/types'
 import { demoRack, demoTracks } from './demo'
-import { discEnded, indexAfterRemoval, pageOf, slotOf, slotsForPage } from './rack'
+import { discEnded, indexAfterRemoval, isOnDisc, pageOf, songIndex, slotOf, slotsForPage } from './rack'
 
 export type Phase = 'stopped' | 'changing' | 'playing' | 'paused'
 
@@ -29,6 +29,7 @@ export interface Mechanism {
 const RACK_KEY = 'samofon.rack'
 const SYNC_MS = 4000
 const COMMAND_GRACE_MS = 3000
+export const MIX_LIMIT = 100
 const isDemo = (disc: Disc | undefined) => disc?.kind === 'demo'
 
 function savedRack(): Disc[] {
@@ -57,6 +58,8 @@ export class Player {
   private mechanism: Mechanism | null = null
   /** Bumped by every new action so that older ones know to stop. */
   private turn = 0
+  /** The songs a mix disc held when it started; later edits wait for a restart. */
+  private mixSongs: Song[] = []
   private commands: Promise<unknown> = Promise.resolve()
   private lastCommand = 0
   private lastSync = 0
@@ -99,12 +102,14 @@ export class Player {
     const now = await window.spotify.playback()
     if (!now.ok || !now.value || turn !== this.turn || this.state.phase !== 'stopped') return
     if (now.value.volume !== null) this.set({ volume: now.value.volume })
-    const index = this.state.rack.findIndex((disc) => disc.uri === now.value?.contextUri)
-    if (index < 0 || !now.value.playing) return
+    const found = now.value
+    const index = this.state.rack.findIndex((disc) => isOnDisc(disc, disc.songs ?? [], found))
+    if (index < 0 || !found.playing) return
+    this.mixSongs = this.state.rack[index].songs ?? []
     this.turn++
     this.show(index)
-    this.set({ current: index, track: now.value, phase: 'playing' })
-    this.printSong(now.value)
+    this.set({ current: index, track: this.numbered(found), phase: 'playing' })
+    this.printSong(found)
     await this.settle(index)
   }
 
@@ -128,11 +133,17 @@ export class Player {
     this.mechanism?.setDiscs(slotsForPage(this.state.rack, page))
   }
 
-  /** A playlist disc wears the cover of its current song while it plays. */
+  /** Mix discs count their own songs instead of each song's album position. */
+  private numbered(track: PlaybackState): PlaybackState {
+    if (this.mixSongs.length === 0) return track
+    return { ...track, trackNumber: songIndex(this.mixSongs, track) + 1 || null }
+  }
+
+  /** A playlist or mix disc wears the cover of its current song while it plays. */
   private printSong(track: PlaybackState | null): void {
     const { current, rack } = this.state
     const disc = current === null ? undefined : rack[current]
-    if (disc?.kind !== 'playlist') return
+    if (disc?.kind !== 'playlist' && disc?.kind !== 'mix') return
     this.mechanism?.print(slotOf(current!), { ...disc, imageUrl: track?.imageUrl ?? disc.imageUrl })
   }
 
@@ -145,6 +156,10 @@ export class Player {
   async select(index: number): Promise<void> {
     const disc = this.state.rack[index]
     if (!disc) return
+    if (disc.kind === 'mix' && !disc.songs?.length) {
+      this.set({ error: `“${disc.title}” is empty. Add songs to it first.` })
+      return
+    }
     const previous = this.state.current === null ? undefined : this.state.rack[this.state.current]
     const audible = this.state.phase === 'playing' && previous && !isDemo(previous)
     const turn = ++this.turn
@@ -163,7 +178,9 @@ export class Player {
         this.set({ phase: 'stopped', error: 'Connect Spotify to play this disc.' })
         return
       }
-      const result = await this.command(turn, () => window.spotify.play(disc.uri))
+      this.mixSongs = disc.songs ?? []
+      const target: PlayTarget = disc.songs ? { songUris: disc.songs.map((song) => song.uri) } : { contextUri: disc.uri }
+      const result = await this.command(turn, () => window.spotify.play(target))
       if (!result || turn !== this.turn) return
       if (!result.ok) {
         this.set({ phase: 'stopped', error: result.error })
@@ -179,6 +196,7 @@ export class Player {
     const { title, durationMs } = demoTracks(disc.uri)[number]
     return {
       contextUri: disc.uri,
+      songUri: null,
       playing: true,
       title,
       artist: disc.artist,
@@ -254,6 +272,24 @@ export class Player {
   add(discs: Disc[]): void {
     const known = new Set(this.state.rack.map((disc) => disc.uri))
     this.changeRack([...this.state.rack, ...discs.filter((disc) => !known.has(disc.uri))], this.state.current)
+  }
+
+  createMix(): string {
+    const uri = `mix:${Date.now().toString(36)}`
+    const count = this.state.rack.filter((disc) => disc.kind === 'mix').length
+    this.add([{ uri, title: count ? `My mix ${count + 1}` : 'My mix', artist: 'Mix disc', kind: 'mix', songs: [] }])
+    return uri
+  }
+
+  updateMix(uri: string, change: { title?: string; songs?: Song[] }): void {
+    const index = this.state.rack.findIndex((disc) => disc.uri === uri)
+    if (index < 0) return
+    const disc = { ...this.state.rack[index], ...change }
+    disc.songs = disc.songs?.slice(0, MIX_LIMIT)
+    disc.imageUrl = disc.songs?.[0]?.imageUrl
+    this.changeRack(this.state.rack.with(index, disc), this.state.current)
+    const inUse = index === this.state.current && this.state.phase !== 'stopped'
+    if (pageOf(index) === this.state.page && !inUse) this.mechanism?.print(slotOf(index), disc)
   }
 
   remove(index: number): void {
@@ -335,11 +371,12 @@ export class Player {
       return
     }
     const now = result.value
-    if (now?.contextUri === disc.uri && (now.playing || now.progressMs > 0)) {
+    const onDisc = now !== null && isOnDisc(disc, this.mixSongs, now)
+    if (onDisc && (now.playing || now.progressMs > 0)) {
       const playing = now.playing
       // Straight after a command Spotify can still report the old play state.
       const settled = performance.now() - this.lastCommand > COMMAND_GRACE_MS
-      this.set({ track: now, volume: now.volume ?? this.state.volume })
+      this.set({ track: this.numbered(now), volume: now.volume ?? this.state.volume })
       this.printSong(now)
       if (settled && playing !== (phase === 'playing')) {
         this.set({ phase: playing ? 'playing' : 'paused' })
@@ -348,7 +385,7 @@ export class Player {
       return
     }
     if (performance.now() - this.lastCommand < COMMAND_GRACE_MS) return
-    if (phase === 'playing' && discEnded(track, now, disc.uri)) {
+    if (phase === 'playing' && discEnded(track, now, onDisc)) {
       await this.nextDisc()
       return
     }

@@ -2,8 +2,8 @@
 
 ![Samofon playing the third of six discs](docs/samofon.png)
 
-A desktop disc player for Mac and Windows that controls Spotify. Each disc is a
-whole album or playlist. The rack holds as many as you like, six on show at a
+A desktop disc player for Mac and Windows that controls Spotify. Each disc is an
+album, a playlist or your own mix. The rack holds as many as you like, six on show at a
 time.
 
 ## Run it
@@ -16,8 +16,15 @@ npm run dev
 ```
 
 The demo discs animate but make no sound. For music, choose **Open rack**, then
-**Add from Spotify**, and follow the steps there. You need Spotify Premium and
-the Spotify app, which is where the sound comes from.
+**Add from Spotify**, then **Connect Spotify**. You need Spotify Premium and the
+Spotify app, which is where the sound comes from.
+
+The built-in Client ID works only for its owner and up to five accounts added
+under User Management in the Spotify developer dashboard. Anyone else can enter
+their own under **Use your own Client ID**.
+
+A disc can also be a mix of songs you pick: **Open rack**, then **New mix disc**.
+Mixes are saved on that computer only.
 
 ## Keys
 

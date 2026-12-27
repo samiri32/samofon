@@ -1,4 +1,4 @@
-import type { Disc, PlaybackState } from '../../shared/types'
+import type { Disc, PlaybackState, Song } from '../../shared/types'
 
 export const SLOTS = 6
 
@@ -16,16 +16,32 @@ export function indexAfterRemoval(current: number | null, removed: number): numb
   return current > removed ? current - 1 : current
 }
 
+/**
+ * Where a song sits on a mix disc, or -1. Spotify may swap a song for the same
+ * recording under another address, so a matching title and artist also counts.
+ */
+export function songIndex(songs: Song[], now: PlaybackState): number {
+  const exact = songs.findIndex((song) => song.uri === now.songUri)
+  if (exact >= 0) return exact
+  return songs.findIndex((song) => song.title === now.title && song.artist === now.artist)
+}
+
+/** Whether Spotify is on this disc. `songs` is what the mix held when it started. */
+export function isOnDisc(disc: Disc, songs: Song[], now: PlaybackState): boolean {
+  if (disc.kind === 'mix') return now.contextUri === null && songIndex(songs, now) >= 0
+  return now.contextUri === disc.uri
+}
+
 const END_WINDOW_MS = 8000
 
 /**
  * True when a disc ran out by itself, as opposed to someone pausing it or
  * choosing other music in Spotify. `before` is the last known position.
  */
-export function discEnded(before: PlaybackState | null, now: PlaybackState | null, uri: string): boolean {
+export function discEnded(before: PlaybackState | null, now: PlaybackState | null, onDisc: boolean): boolean {
   if (!before || before.durationMs === 0) return false
   if (before.durationMs - before.progressMs > END_WINDOW_MS) return false
-  if (!now || now.contextUri !== uri) return true
+  if (!now || !onDisc) return true
   return !now.playing && now.progressMs === 0
 }
 

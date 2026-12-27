@@ -105,7 +105,7 @@ export function App() {
       {state.error && (
         <div className="notice" role="alert">
           <span>{state.error}</span>
-          {!state.connected && <button onClick={() => setOpen(true)}>Set up Spotify</button>}
+          {!state.connected && disc?.kind !== 'demo' && <button onClick={() => setOpen(true)}>Set up Spotify</button>}
           <button onClick={player.dismissError}>Dismiss</button>
         </div>
       )}

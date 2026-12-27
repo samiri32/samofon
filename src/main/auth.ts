@@ -4,6 +4,8 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { app, safeStorage, shell } from 'electron'
 
+/** Public by design: sign-in uses PKCE, so there is no secret to protect. */
+const BUILT_IN_CLIENT_ID = '299d2dd179204d84a19f5d645f3900d8'
 const PORT = 8888
 export const REDIRECT_URI = `http://127.0.0.1:${PORT}/callback`
 const TOKEN_URL = 'https://accounts.spotify.com/api/token'
@@ -35,13 +37,15 @@ let tokens: Tokens | null | undefined
 let refreshing: Promise<string> | null = null
 let cancelLogin: (() => void) | null = null
 
-export function getClientId(): string {
+export function customClientId(): string {
   try {
     return JSON.parse(readFileSync(configPath(), 'utf8')).clientId ?? ''
   } catch {
     return ''
   }
 }
+
+const activeClientId = () => customClientId() || BUILT_IN_CLIENT_ID
 
 function loadTokens(): Tokens | null {
   if (tokens !== undefined) return tokens
@@ -95,7 +99,7 @@ export async function accessToken(forceRefresh = false): Promise<string> {
   refreshing ??= requestTokens({
     grant_type: 'refresh_token',
     refresh_token: current.refreshToken,
-    client_id: getClientId()
+    client_id: activeClientId()
   })
     .then((response) => saveTokens(response, current.refreshToken).accessToken)
     .finally(() => (refreshing = null))
@@ -138,7 +142,8 @@ function waitForCode(state: string, onListening: () => void): Promise<string> {
   })
 }
 
-export async function connect(clientId: string): Promise<void> {
+export async function connect(customId: string): Promise<void> {
+  const clientId = customId || BUILT_IN_CLIENT_ID
   if (!/^[0-9a-f]{32}$/i.test(clientId)) {
     throw new Error('That is not a Client ID. It should be 32 letters and numbers.')
   }
@@ -164,6 +169,7 @@ export async function connect(clientId: string): Promise<void> {
     client_id: clientId,
     code_verifier: verifier
   })
-  writeFileSync(configPath(), JSON.stringify({ clientId }))
+  if (clientId === BUILT_IN_CLIENT_ID) rmSync(configPath(), { force: true })
+  else writeFileSync(configPath(), JSON.stringify({ clientId }))
   saveTokens(response)
 }

@@ -14,6 +14,8 @@ const bridge: SpotifyBridge = {
   disconnect: call('disconnect'),
   library: call('library'),
   search: call('search'),
+  searchSongs: call('searchSongs'),
+  albumSongs: call('albumSongs'),
   image: call('image'),
   playback: call('playback'),
   play: call('play'),

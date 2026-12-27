@@ -1,14 +1,27 @@
-export interface Disc {
-  /** Spotify context URI, or `demo:<name>` for a built-in disc. */
+export interface Song {
   uri: string
   title: string
   artist: string
-  kind: 'album' | 'playlist' | 'demo'
   imageUrl?: string
+}
+
+/** What to load from the start: a whole album or playlist, or chosen songs. */
+export type PlayTarget = { contextUri: string } | { songUris: string[] }
+
+export interface Disc {
+  /** Spotify context URI, `demo:<name>` for a built-in disc, or `mix:<id>`. */
+  uri: string
+  title: string
+  artist: string
+  kind: 'album' | 'playlist' | 'demo' | 'mix'
+  imageUrl?: string
+  /** Only on mix discs. */
+  songs?: Song[]
 }
 
 export interface PlaybackState {
   contextUri: string | null
+  songUri: string | null
   playing: boolean
   title: string
   artist: string
@@ -22,6 +35,7 @@ export interface PlaybackState {
 }
 
 export interface SpotifyStatus {
+  /** Set only when someone uses their own Client ID. */
   clientId: string
   connected: boolean
 }
@@ -32,14 +46,17 @@ export interface SpotifyBridge {
   platform: string
   redirectUri: string
   status(): Promise<Result<SpotifyStatus>>
+  /** An empty Client ID means the one built into Samofon. */
   connect(clientId: string): Promise<Result<SpotifyStatus>>
   disconnect(): Promise<Result<SpotifyStatus>>
   library(): Promise<Result<Disc[]>>
   search(query: string): Promise<Result<Disc[]>>
+  searchSongs(query: string): Promise<Result<Song[]>>
+  albumSongs(uri: string): Promise<Result<Song[]>>
   image(url: string): Promise<Result<string>>
   playback(): Promise<Result<PlaybackState | null>>
-  /** Starts a disc from its first track, or resumes when no URI is given. */
-  play(uri?: string): Promise<Result<void>>
+  /** Starts from the first song, or resumes when nothing is given. */
+  play(target?: PlayTarget): Promise<Result<void>>
   pause(): Promise<Result<void>>
   next(): Promise<Result<void>>
   previous(): Promise<Result<void>>

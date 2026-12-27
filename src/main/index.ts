@@ -4,7 +4,7 @@ import type { Result, SpotifyStatus } from '../shared/types'
 import * as auth from './auth'
 import * as spotify from './spotify'
 
-const status = (): SpotifyStatus => ({ clientId: auth.getClientId(), connected: auth.isConnected() })
+const status = (): SpotifyStatus => ({ clientId: auth.customClientId(), connected: auth.isConnected() })
 
 function handle<A extends unknown[], T>(channel: string, action: (...args: A) => T | Promise<T>): void {
   ipcMain.handle(`spotify:${channel}`, async (_event, ...args): Promise<Result<T>> => {
@@ -30,6 +30,8 @@ handle('disconnect', () => {
 })
 handle('library', spotify.library)
 handle('search', (query: string) => spotify.search(String(query)))
+handle('searchSongs', (query: string) => spotify.searchSongs(String(query)))
+handle('albumSongs', (uri: string) => spotify.albumSongs(String(uri)))
 handle('image', (url: string) => spotify.image(String(url)))
 handle('playback', spotify.playback)
 handle('play', spotify.play)

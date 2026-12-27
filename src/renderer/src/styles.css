@@ -389,3 +389,50 @@ input[type='range'] {
     transition: none;
   }
 }
+
+.outline {
+  width: 100%;
+  height: 40px;
+  margin-bottom: 10px;
+  border: 1px solid #a9a69e;
+  border-radius: 4px;
+}
+
+.outline:hover {
+  border-color: var(--ink);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.drawer h2 {
+  margin: 22px 0 10px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.drawer input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--ink);
+}
+
+.drawer label.disc {
+  cursor: pointer;
+}
+
+.remove:disabled {
+  color: #bdbab2;
+}
+
+.setup details {
+  margin-top: 22px;
+}
+
+.setup summary {
+  color: var(--muted);
+  cursor: pointer;
+}

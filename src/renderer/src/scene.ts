@@ -43,6 +43,8 @@ interface Slot {
   swap: number | null
 }
 
+/** Tells pictures apart. Discs without a cover are printed with their title. */
+const coverKey = (disc: Disc) => disc.imageUrl ?? disc.title
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
 const easeOut = (t: number) => 1 - (1 - t) ** 3
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t))
@@ -332,7 +334,7 @@ export class PlayerScene implements Mechanism {
       const uri = disc?.uri ?? null
       if (slot.uri === uri) return
       slot.uri = uri
-      slot.cover = disc?.imageUrl
+      slot.cover = disc ? coverKey(disc) : undefined
       const start = performance.now() + order++ * 70
       slot.swap = start
       const art = disc ? discArt(disc) : null
@@ -341,17 +343,17 @@ export class PlayerScene implements Mechanism {
         const canvas = await art
         if (slot.uri !== uri) return
         slot.group.visible = canvas !== null
-        if (canvas && slot.cover === disc?.imageUrl) this.paint(slot, canvas)
+        if (canvas && disc && slot.cover === coverKey(disc)) this.paint(slot, canvas)
       }, start - performance.now() + 300)
     })
   }
 
   print(index: number, disc: Disc): void {
     const slot = this.slots[index]
-    if (slot.uri !== disc.uri || slot.cover === disc.imageUrl) return
-    slot.cover = disc.imageUrl
+    if (slot.uri !== disc.uri || slot.cover === coverKey(disc)) return
+    slot.cover = coverKey(disc)
     void discArt(disc).then((canvas) => {
-      if (slot.uri === disc.uri && slot.cover === disc.imageUrl) this.paint(slot, canvas)
+      if (slot.uri === disc.uri && slot.cover === coverKey(disc)) this.paint(slot, canvas)
     })
   }
 
