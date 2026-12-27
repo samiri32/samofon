@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, screen, type Rectangle } from 'electron'
-import type { PlayerCommand, WindowBridge } from '../shared/types'
+import type { PlayerCommand, RackContents, WindowBridge } from '../shared/types'
 import { setPlaying } from './quit'
 import { setNowPlaying } from './tray'
 
@@ -32,22 +32,29 @@ let fullBounds: Rectangle | null = null
 /** Where the menu bar icon put the mini player, which is not a spot to remember. */
 let anchored: { x: number; y: number } | null = null
 let quitting = false
-/** How wide the row of discs wants to be beside the mini player, as the page measured it. */
-let rackWidth = 0
-/** Which way the mini player grew to show the rack, or null while it is small. */
-let grown: 'left' | 'right' | null = null
-/** After a disc is picked the rack stays shut until the cursor has left the window. */
+let main: BrowserWindow | null = null
+/**
+ * The rack's discs roll out in a second, see-through window beside the mini player.
+ * The player's own window never moves or resizes for it: on Windows that shows the
+ * old picture in the wrong place for a frame, which made the disc and keys jump.
+ */
+let shelf: BrowserWindow | null = null
+let shelfReady = false
+let contents: RackContents = { discs: [], current: null, changing: false, width: 0 }
+/** Where the mini player was when the rack rolled out beside it, or null while the rack is in. */
+let openedAt: { x: number; y: number } | null = null
+let rollingIn: NodeJS.Timeout | null = null
+/** After a disc is picked or the player is dragged, the rack stays in until the cursor has left. */
 let waitForLeave = false
-/** The small window's exact bounds before it grew, and what it grew to, so shrinking puts it back without rounding drift. */
-let before: { small: Rectangle; big: Rectangle } | null = null
-let resizing = false
 let hoverTimer: NodeJS.Timeout | null = null
 let enteredAt = 0
 let leftAt = 0
 const OPEN_AFTER_MS = 150
 const CLOSE_AFTER_MS = 400
-/** As long as the page takes to roll the discs back in. */
+/** A little longer than the page takes to roll the discs back in. */
 const ROLL_IN_MS = 260
+/** The rack tucks under the player's edge, so rounding on scaled displays cannot leave a gap. */
+const OVERLAP = 2
 
 const save = () => writeFileSync(savePath(), JSON.stringify(saved))
 
@@ -64,19 +71,9 @@ function miniBounds(near: Rectangle): Rectangle {
   }
 }
 
-/** Where the small mini player sits, even while it is grown to show the rack. */
-function compactSpot(window: BrowserWindow): { x: number; y: number } {
-  const bounds = window.getBounds()
-  if (grown && before && Math.abs(bounds.x - before.big.x) + Math.abs(bounds.y - before.big.y) <= 2) {
-    return { x: before.small.x, y: before.small.y }
-  }
-  const { x, y, width } = bounds
-  return { x: grown === 'left' ? x + width - MINI.width : x, y }
-}
-
 function rememberSpot(window: BrowserWindow): void {
   if (!saved.mini || window.isDestroyed()) return
-  const { x, y } = compactSpot(window)
+  const { x, y } = window.getBounds()
   if (anchored && Math.abs(anchored.x - x) + Math.abs(anchored.y - y) < 4) return
   anchored = null
   saved.miniAt = { x, y }
@@ -90,46 +87,88 @@ function floatOnTop(window: BrowserWindow, on: boolean): void {
   window.setWindowButtonVisibility(!on)
 }
 
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-/**
- * Grows the mini player sideways so the rack's discs can roll out beside it, right
- * to left when there is room, or rolls them back in and shrinks to the disc and keys.
- */
-async function showRack(window: BrowserWindow, open: boolean, animate = true): Promise<void> {
-  if (resizing || window.isDestroyed() || open === (grown !== null)) return
-  resizing = true
-  try {
-    if (open) {
-      if (rackWidth <= 0) return
-      const bounds = window.getBounds()
-      const { workArea } = screen.getDisplayMatching(bounds)
-      const leftRoom = bounds.x - workArea.x
-      const rightRoom = workArea.x + workArea.width - (bounds.x + MINI.width)
-      const left = leftRoom >= rackWidth || leftRoom >= rightRoom
-      const width = MINI.width + Math.min(rackWidth, left ? leftRoom : rightRoom)
-      if (width <= MINI.width) return
-      grown = left ? 'left' : 'right'
-      // The page lays itself out first, so the disc and keys stay put as the window grows.
-      window.webContents.send('window:rack', { open: true, left })
-      await pause(40)
-      if (window.isDestroyed() || !saved.mini) return
-      window.setBounds({ x: left ? bounds.x + MINI.width - width : bounds.x, y: bounds.y, width, height: MINI.height })
-      before = { small: bounds, big: window.getBounds() }
-    } else {
-      const left = grown === 'left'
-      window.webContents.send('window:rack', { open: false, left })
-      if (animate) await pause(ROLL_IN_MS)
-      if (window.isDestroyed()) return
-      const spot = compactSpot(window)
-      grown = null
-      before = null
-      window.setBounds({ ...spot, ...MINI })
-    }
-  } finally {
-    resizing = false
-  }
+function createShelf(): void {
+  if (shelf) return
+  const window = new BrowserWindow({
+    width: MINI.width,
+    height: MINI.height,
+    show: false,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    roundedCorners: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    // Picking a disc should not take the keyboard from the app underneath.
+    focusable: false,
+    acceptFirstMouse: true,
+    title: 'Samofon rack',
+    webPreferences: { ...webPreferences(), additionalArguments: ['--samofon-rack'] }
+  })
+  shelf = window
+  window.setAlwaysOnTop(true, 'floating')
+  if (isMac) window.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true })
+  window.on('closed', () => {
+    if (shelf !== window) return
+    shelf = null
+    shelfReady = false
+    forgetRack()
+  })
+  loadPage(window)
 }
+
+function destroyShelf(): void {
+  const window = shelf
+  shelf = null
+  shelfReady = false
+  forgetRack()
+  window?.destroy()
+}
+
+function forgetRack(): void {
+  if (rollingIn) clearTimeout(rollingIn)
+  rollingIn = null
+  openedAt = null
+}
+
+/** Rolls the discs out beside the mini player, right to left when there is room. */
+function openRack(window: BrowserWindow): void {
+  if (!shelf || !shelfReady || openedAt || contents.width <= 0) return
+  const bounds = window.getBounds()
+  const { workArea } = screen.getDisplayMatching(bounds)
+  const leftRoom = bounds.x - workArea.x
+  const rightRoom = workArea.x + workArea.width - (bounds.x + bounds.width)
+  const left = leftRoom >= contents.width || leftRoom >= rightRoom
+  const width = Math.min(contents.width, left ? leftRoom : rightRoom)
+  if (width <= 0) return
+  openedAt = { x: bounds.x, y: bounds.y }
+  shelf.setBounds({
+    x: left ? bounds.x - width : bounds.x + bounds.width - OVERLAP,
+    y: bounds.y,
+    width: width + OVERLAP,
+    height: bounds.height
+  })
+  shelf.showInactive()
+  shelf.webContents.send('window:rack', { open: true, left })
+}
+
+function closeRack(animate = true): void {
+  if (!shelf || !openedAt || (rollingIn && animate)) return
+  shelf.webContents.send('window:rack', { open: false })
+  if (rollingIn) clearTimeout(rollingIn)
+  const done = () => {
+    forgetRack()
+    shelf?.hide()
+  }
+  if (animate) rollingIn = setTimeout(done, ROLL_IN_MS)
+  else done()
+}
+
+const holds = (b: Rectangle, point: { x: number; y: number }) =>
+  point.x >= b.x && point.x < b.x + b.width && point.y >= b.y && point.y < b.y + b.height
 
 /** Windows gives the page no hover over the part you drag the window by, so the cursor is watched from here. */
 function watchHover(window: BrowserWindow): void {
@@ -137,20 +176,19 @@ function watchHover(window: BrowserWindow): void {
   enteredAt = leftAt = 0
   hoverTimer = setInterval(() => {
     if (window.isDestroyed()) return stopHover()
-    if (!saved.mini || !window.isVisible() || resizing) return
+    if (!saved.mini || !window.isVisible() || rollingIn) return
     const point = screen.getCursorScreenPoint()
-    const b = window.getBounds()
-    const inside = point.x >= b.x && point.x < b.x + b.width && point.y >= b.y && point.y < b.y + b.height
+    const inside = holds(window.getBounds(), point) || (openedAt !== null && shelf !== null && holds(shelf.getBounds(), point))
     const now = Date.now()
     if (inside) {
       leftAt = 0
       enteredAt ||= now
-      if (!grown && !waitForLeave && now - enteredAt >= OPEN_AFTER_MS) void showRack(window, true)
+      if (!openedAt && !waitForLeave && now - enteredAt >= OPEN_AFTER_MS) openRack(window)
     } else {
       enteredAt = 0
       waitForLeave = false
       leftAt ||= now
-      if (grown && now - leftAt >= CLOSE_AFTER_MS) void showRack(window, false)
+      if (openedAt && now - leftAt >= CLOSE_AFTER_MS) closeRack()
     }
   }, 60)
 }
@@ -175,11 +213,7 @@ async function setMini(window: BrowserWindow, mini: boolean): Promise<void> {
   } else {
     stopHover()
     rememberSpot(window)
-    if (grown) {
-      grown = null
-      before = null
-      window.webContents.send('window:rack', { open: false, left: false })
-    }
+    destroyShelf()
     window.setResizable(true)
     window.setMinimumSize(FULL.minWidth, FULL.minHeight)
     if (fullBounds) window.setBounds(fullBounds)
@@ -193,7 +227,10 @@ async function setMini(window: BrowserWindow, mini: boolean): Promise<void> {
   window.setMaximizable(!mini)
   window.setFullScreenable(!mini)
   floatOnTop(window, mini)
-  if (mini) watchHover(window)
+  if (mini) {
+    createShelf()
+    watchHover(window)
+  }
   save()
 }
 
@@ -204,12 +241,20 @@ export function registerWindowControls(): void {
       return window ? action(window, value) : undefined
     })
   on('mini', (window, mini) => setMini(window, mini === true))
-  on('rack-width', (_window, width) => {
-    rackWidth = Number.isFinite(width) ? Math.max(0, Math.round(Number(width))) : 0
+  on('rack-contents', (_window, value) => {
+    contents = value as RackContents
+    shelf?.webContents.send('window:rack-contents', contents)
   })
-  on('rack-close', (window) => {
+  on('rack-ready', (window) => {
+    if (window !== shelf) return
+    shelfReady = true
+    window.webContents.send('window:rack-contents', contents)
+  })
+  on('rack-pick', (window, index) => {
+    if (window !== shelf || !Number.isInteger(index)) return
     waitForLeave = true
-    return showRack(window, false)
+    closeRack()
+    main?.webContents.send('window:rack-pick', index)
   })
   on('minimize', (window) => window.minimize())
   on('maximize', (window) => (window.isMaximized() ? window.unmaximize() : window.maximize()))
@@ -222,17 +267,19 @@ export function registerWindowControls(): void {
   app.on('before-quit', () => (quitting = true))
 }
 
-const currentWindow = () => BrowserWindow.getAllWindows()[0] ?? createWindow()
+/** Samofon's own window, never the one the mini player's rack rolls out in. */
+export const mainWindow = () => main
+
+const currentWindow = () => main ?? createWindow()
 
 /** Shows the mini player beside the menu bar icon, or hides it again. */
 export async function toggleMiniAt(icon: Rectangle): Promise<void> {
   const window = currentWindow()
   if (saved.mini && window.isVisible()) {
-    await showRack(window, false, false)
     window.hide()
     return
   }
-  await showRack(window, false, false)
+  closeRack(false)
   const { workArea } = screen.getDisplayMatching(icon)
   const x = Math.round(icon.x + icon.width / 2 - MINI.width / 2)
   const iconOnTop = icon.y < workArea.y + workArea.height / 2
@@ -268,6 +315,22 @@ export function sendCommand(command: PlayerCommand): void {
   currentWindow().webContents.send('window:command', command)
 }
 
+const webPreferences = () => ({
+  preload: join(__dirname, '../preload/index.js'),
+  sandbox: true,
+  contextIsolation: true,
+  // Discs must still change over while the window is hidden.
+  backgroundThrottling: false
+})
+
+function loadPage(window: BrowserWindow): void {
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.on('will-navigate', (event) => event.preventDefault())
+  const devUrl = process.env.ELECTRON_RENDERER_URL
+  if (!app.isPackaged && devUrl) void window.loadURL(devUrl)
+  else void window.loadFile(join(__dirname, '../renderer/index.html'))
+}
+
 export function createWindow(): BrowserWindow {
   saved = load()
   fullBounds = null
@@ -286,20 +349,29 @@ export function createWindow(): BrowserWindow {
     // The mini player has no title bar, and Windows cannot drop one later, so
     // the app draws its own window buttons there.
     ...(isMac ? { titleBarStyle: 'hiddenInset' as const } : { frame: false }),
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      additionalArguments: mini ? ['--samofon-mini'] : [],
-      sandbox: true,
-      contextIsolation: true,
-      // Discs must still change over while the window is hidden.
-      backgroundThrottling: false
-    }
+    webPreferences: { ...webPreferences(), additionalArguments: mini ? ['--samofon-mini'] : [] }
   })
+  main = window
   if (mini) {
     floatOnTop(window, true)
+    createShelf()
     watchHover(window)
   }
-  window.on('closed', stopHover)
+  window.on('closed', () => {
+    main = null
+    stopHover()
+    destroyShelf()
+  })
+  window.on('hide', () => closeRack(false))
+  window.on('minimize', () => closeRack(false))
+  // The rack tucks away as soon as the player is dragged, rather than trailing after it.
+  window.on('move', () => {
+    if (!openedAt) return
+    const { x, y } = window.getBounds()
+    if (Math.abs(x - openedAt.x) + Math.abs(y - openedAt.y) <= 2) return
+    waitForLeave = true
+    closeRack(false)
+  })
   // On a Mac, closing leaves Samofon playing from the menu bar.
   window.on('close', (event) => {
     if (!isMac || quitting) return
@@ -308,11 +380,6 @@ export function createWindow(): BrowserWindow {
   })
   window.on('moved', () => rememberSpot(window))
   window.once('ready-to-show', () => window.show())
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  window.webContents.on('will-navigate', (event) => event.preventDefault())
-
-  const devUrl = process.env.ELECTRON_RENDERER_URL
-  if (!app.isPackaged && devUrl) void window.loadURL(devUrl)
-  else void window.loadFile(join(__dirname, '../renderer/index.html'))
+  loadPage(window)
   return window
 }

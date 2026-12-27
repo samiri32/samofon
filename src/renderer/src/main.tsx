@@ -1,5 +1,12 @@
 import { createRoot } from 'react-dom/client'
-import { App } from './App'
 import './styles.css'
 
-createRoot(document.getElementById('root')!).render(<App />)
+const root = createRoot(document.getElementById('root')!)
+
+// The rack's small window needs none of the big player, least of all its 3D scene.
+if (window.appWindow.isRack) {
+  document.documentElement.classList.add('rack-window')
+  void import('./MiniRack').then(({ MiniRack }) => root.render(<MiniRack />))
+} else {
+  void import('./App').then(({ App }) => root.render(<App />))
+}

@@ -43,8 +43,8 @@ music itself.
 
 The **Mini player** button shrinks Samofon to a small window that stays on top of
 other apps: the current disc with its keys under it. Hover over it and the rack's
-discs roll out beside it. Click one to play it. Drag it anywhere. It reopens where
-you left it.
+discs roll out beside it. Click one to play it. Drag the player anywhere, and the
+discs tuck away while you do. It reopens where you left it.
 
 Samofon also lives in the menu bar (the system tray on Windows). Click its icon
 to show or hide the mini player, or right-click it for controls and Quit. On a
