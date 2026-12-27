@@ -480,47 +480,71 @@ input[type='range'] {
   position: fixed;
   inset: 0;
   display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 0 10px 0 14px;
+  /* clip, not hidden: a hidden box can still be scrolled, which left the rack showing in place of the keys. */
+  overflow: clip;
   color: var(--panel-text);
   background: var(--panel);
   -webkit-app-region: drag;
+}
+
+/* The discs roll out to the player's left, or to its right when it sits at the screen's left edge. */
+.mini.grows-left {
+  flex-direction: row-reverse;
 }
 
 .mini button {
   -webkit-app-region: no-drag;
 }
 
-.mini-disc {
+.mini-strip {
   position: relative;
-  width: 84px;
-  height: 84px;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 124px;
+  height: 154px;
+  padding: 10px 10px 0;
+  background: var(--panel);
+}
+
+/* A cover worn as a disc: the art is a ring, with a silver hub and hole in the middle, as on the rack. */
+.disc-face {
+  position: relative;
+  display: block;
+  width: 104px;
+  height: 104px;
   flex: none;
   border-radius: 50%;
-  background: #0c0d0e;
-  overflow: hidden;
+  background: conic-gradient(from 20deg, #c4c7cb, #f3f4f5, #a9adb2, #e6e8ea, #b6babf, #f3f4f5, #c4c7cb);
+  box-shadow: 0 3px 8px rgb(0 0 0 / 50%);
 }
 
-.mini-disc .cover {
+.disc-face .cover {
+  position: absolute;
+  inset: 1.5px;
   display: block;
-  width: 100%;
-  height: 100%;
+  width: calc(100% - 3px);
+  height: calc(100% - 3px);
   border-radius: 50%;
-  animation: spin 2.4s linear infinite paused;
+  background: #2a2c2f;
+  object-fit: cover;
+  mask: radial-gradient(circle closest-side, transparent 34%, #000 35%);
 }
 
-.mini-disc.spinning .cover {
-  animation-play-state: running;
-}
-
-.mini-disc::after {
+.disc-face::after {
   content: '';
   position: absolute;
-  inset: 33px;
-  border: 5px solid #c9cbcd;
+  inset: 43.75%;
   border-radius: 50%;
-  background: var(--panel);
+  background: #0c0d0e;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 70%);
+}
+
+.disc-face.spinning .cover {
+  animation: spin 2.4s linear infinite;
 }
 
 @keyframes spin {
@@ -529,55 +553,133 @@ input[type='range'] {
   }
 }
 
-.mini-body {
-  flex: 1;
-  min-width: 0;
+.mini-disc {
+  position: relative;
 }
 
-.mini-head,
-.mini-keys,
-.mini-changer {
+.mini-alert {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: #e5484d;
+}
+
+.mini-keys {
   display: flex;
   align-items: center;
-}
-
-.mini-head .now {
-  flex: 1;
-}
-
-.mini .now strong {
-  font-size: 14px;
+  justify-content: space-between;
+  width: 104px;
 }
 
 .mini .key {
-  width: 34px;
-  height: 34px;
+  width: 26px;
+  height: 26px;
   flex: none;
 }
 
 .mini .key svg {
-  width: 18px;
+  width: 15px;
 }
 
-.mini-keys {
-  margin: 4px 0 0 -8px;
+.mini-rack {
+  flex: 1;
+  min-width: 0;
+  /* Scrolled from code and the wheel only: no scrollbar to fight the drag area. */
+  overflow: hidden;
 }
 
-.mini-changer {
-  margin-left: auto;
+.mini-row {
+  display: flex;
+  width: max-content;
+  gap: 10px;
+  padding: 10px;
+}
+
+.mini-note {
+  margin: 0;
+  padding: 58px 12px 0;
   color: var(--panel-muted);
-  font-size: 13px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
-.mini-changer .key {
-  width: 26px;
+.mini-slot {
+  --dir: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--panel-muted);
+  cursor: pointer;
+  /* Tucked under the player, turned as if it rolled there, until the rack comes out. */
+  transform: translateX(calc(var(--dir) * (var(--away) + 1) * 114px)) rotate(calc(var(--dir) * (var(--away) + 1) * 140deg));
+  transition: transform 220ms cubic-bezier(0.5, 0, 0.9, 0.5);
+}
+
+.grows-right .mini-slot {
+  --dir: -1;
+}
+
+.rack-out .mini-slot {
+  transform: none;
+  transition: transform 460ms cubic-bezier(0.2, 0.75, 0.25, 1) calc(min(var(--away), 8) * 35ms);
+}
+
+.mini-slot .disc-face {
+  transition: box-shadow 120ms;
+}
+
+.mini-slot:hover .disc-face,
+.mini-slot:focus-visible .disc-face {
+  box-shadow: 0 3px 8px rgb(0 0 0 / 50%), 0 0 0 2px var(--panel-text);
+}
+
+.mini-slot.current .disc-face {
+  box-shadow: 0 3px 8px rgb(0 0 0 / 50%), 0 0 0 2px var(--amber);
+}
+
+/* The rack's numbered button with its light, small. */
+.mini-number {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #0c0d0e;
+  color: var(--panel-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mini-number::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #3a1d10;
+}
+
+.mini-slot.current .mini-number::before {
+  background: #ff6a1f;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mini-disc .cover {
+  .disc-face.spinning .cover {
     animation: none;
+  }
+  .mini-slot,
+  .rack-out .mini-slot {
+    transition: none;
   }
 }
 
@@ -625,6 +727,7 @@ input.seek {
 .mini .seek {
   inset: auto 0 -6px;
   width: 100%;
+  left: 0;
   -webkit-app-region: no-drag;
 }
 
