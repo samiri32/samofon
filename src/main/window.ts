@@ -53,8 +53,12 @@ const OPEN_AFTER_MS = 150
 const CLOSE_AFTER_MS = 400
 /** A little longer than the page takes to roll the discs back in. */
 const ROLL_IN_MS = 260
-/** The rack tucks under the player's edge, so rounding on scaled displays cannot leave a gap. */
-const OVERLAP = 2
+/**
+ * How far the rack and the player overlap, so rounding on scaled displays cannot leave a
+ * gap. On a Mac it goes far enough to fill in behind the player's rounded corners.
+ * Must match --tuck in styles.css.
+ */
+const OVERLAP = isMac ? 20 : 2
 
 const save = () => writeFileSync(savePath(), JSON.stringify(saved))
 
@@ -152,8 +156,9 @@ function openRack(window: BrowserWindow): void {
     height: bounds.height
   })
   shelf.showInactive()
-  // Above the player, to cover the thin border Windows draws around it.
-  shelf.moveTop()
+  // Behind the player on a Mac. Elsewhere in front, to cover the thin border Windows draws around it.
+  if (isMac) window.moveTop()
+  else shelf.moveTop()
   shelf.webContents.send('window:rack', { open: true, left })
 }
 

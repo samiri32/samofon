@@ -585,9 +585,10 @@ input[type='range'] {
   background: transparent;
 }
 
-/* Alone in its own see-through window beside the mini player, tucked 2px under the player's edge. */
+/* Alone in its own see-through window beside the mini player, overlapping the player's edge by --tuck. */
 .mini-rack {
   --dir: 1;
+  --tuck: 2px;
   position: fixed;
   inset: 0;
   /* Scrolled from code and the wheel only: no scrollbar to fight the drag area. */
@@ -595,13 +596,17 @@ input[type='range'] {
   color: var(--panel-text);
 }
 
+.mac .mini-rack {
+  --tuck: 20px;
+}
+
 .mini-rack.to-left {
-  padding-right: 2px;
+  padding-right: var(--tuck);
 }
 
 .mini-rack.to-right {
   --dir: -1;
-  padding-left: 2px;
+  padding-left: var(--tuck);
 }
 
 /* The panel behind the discs slides out with them. */
