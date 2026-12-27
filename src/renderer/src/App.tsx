@@ -3,6 +3,7 @@ import { readGift, type Gift } from '../../shared/gift'
 import type { Result } from '../../shared/types'
 import { Drawer } from './Drawer'
 import { finishes, loadLook, saveLook } from './finishes'
+import { friends } from './friends'
 import { GiftCard } from './Gifts'
 import { Key } from './Key'
 import { MiniPlayer } from './MiniPlayer'
@@ -109,6 +110,13 @@ export function App() {
       stopCommands()
     }
   }, [])
+
+  // Friends share covers at any time, so look again whenever the app or its rack comes up.
+  useEffect(() => {
+    void friends.refresh()
+    window.addEventListener('focus', friends.refresh)
+    return () => window.removeEventListener('focus', friends.refresh)
+  }, [open])
 
   const showGift = useCallback((result: Result<Gift | null>) => {
     if (!result.ok) player.fail(result.error)

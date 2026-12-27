@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { dressed } from './covers'
 import { DiscFace, rackWidth } from './MiniRack'
 import { Key } from './Key'
 import type { Player, PlayerState } from './player'
@@ -10,21 +11,19 @@ import { Seek } from './Seek'
  * Drag it by any empty part.
  */
 export function MiniPlayer({ player, state, onExpand }: { player: Player; state: PlayerState; onExpand: () => void }) {
-  const { rack, current, phase, track, error } = state
+  const { rack, covers, current, phase, track, error } = state
   const disc = current === null ? null : rack[current]
   const running = phase === 'playing' || phase === 'paused'
-  // Playlists and mixes wear the current song's cover, as on the big player.
-  const songCover = !disc?.cover && (disc?.kind === 'playlist' || disc?.kind === 'mix') ? track?.imageUrl : undefined
   const name = track ? `${track.title} – ${track.artist}` : disc ? `${disc.title} – ${disc.artist}` : 'Samofon'
 
   useEffect(() => {
     void window.appWindow.setRackContents({
-      discs: rack.map(({ uri, title, artist, kind, imageUrl }) => ({ uri, title, artist, kind, imageUrl })),
+      discs: rack.map((disc) => dressed(disc, covers)).map(({ uri, title, artist, kind, imageUrl }) => ({ uri, title, artist, kind, imageUrl })),
       current,
       changing: phase === 'changing',
       width: rackWidth(rack.length)
     })
-  }, [rack, current, phase === 'changing'])
+  }, [rack, covers, current, phase === 'changing'])
 
   useEffect(
     () =>
@@ -39,7 +38,7 @@ export function MiniPlayer({ player, state, onExpand }: { player: Player; state:
     <section className="mini" aria-label="Mini player">
       <div className="mini-strip">
         <div className="mini-disc" title={error ?? name}>
-          <DiscFace disc={disc && { ...disc, imageUrl: songCover ?? disc.imageUrl }} spinning={phase === 'playing'} />
+          <DiscFace disc={disc && dressed(disc, covers, track)} spinning={phase === 'playing'} />
           {error && <span className="mini-alert" role="alert" aria-label={error} />}
         </div>
         <div className="mini-keys">

@@ -2,6 +2,7 @@ import { app, ipcMain, shell } from 'electron'
 import type { Result, SpotifyStatus } from '../shared/types'
 import * as auth from './auth'
 import * as gifts from './gifts'
+import * as group from './group'
 import { pauseOnQuit } from './quit'
 import * as spotify from './spotify'
 import { createTray } from './tray'
@@ -51,6 +52,15 @@ handle('gift:save', gifts.save)
 handle('gift:choose', gifts.choose)
 ipcMain.handle('gift:waiting', gifts.takeWaiting)
 gifts.listenForFiles(() => void openFull())
+
+handle('group:membership', group.membership)
+handle('group:create', group.create)
+handle('group:join', group.joinWith)
+handle('group:leave', group.leave)
+handle('group:view', group.view)
+handle('group:share', group.share)
+handle('group:unshare', group.unshare)
+handle('group:image', group.image)
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()

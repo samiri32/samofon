@@ -116,7 +116,7 @@ export function demoThumb(uri: string): string {
 
 /** The square artwork that gets printed on a disc's face. */
 export async function discArt(disc: Disc): Promise<HTMLCanvasElement> {
-  if (disc.kind === 'demo') return paintDemo(disc.uri)
+  if (disc.kind === 'demo' && !disc.imageUrl) return paintDemo(disc.uri)
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = SIZE
   const c = canvas.getContext('2d')!
