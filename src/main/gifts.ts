@@ -1,7 +1,8 @@
 import { readFile, stat, writeFile } from 'node:fs/promises'
-import { app, BrowserWindow, dialog, shell } from 'electron'
+import { app, dialog, shell } from 'electron'
 import { GIFT_EXTENSION, GIFT_MAX_BYTES, giftPage, readGift, writeGift, type Gift } from '../shared/gift'
 import type { Result } from '../shared/types'
+import { mainWindow } from './window'
 
 /** A gift opened before the window was ready to show it. */
 let waiting: Result<Gift> | null = null
@@ -21,7 +22,7 @@ async function load(path: string): Promise<Result<Gift>> {
 
 async function receive(path: string): Promise<void> {
   const gift = await load(path)
-  const [window] = BrowserWindow.getAllWindows()
+  const window = mainWindow()
   if (ready && window) window.webContents.send('gift:opened', gift)
   else waiting = gift
 }

@@ -479,17 +479,10 @@ input[type='range'] {
 .mini {
   position: fixed;
   inset: 0;
-  display: flex;
-  /* clip, not hidden: a hidden box can still be scrolled, which left the rack showing in place of the keys. */
   overflow: clip;
   color: var(--panel-text);
   background: var(--panel);
   -webkit-app-region: drag;
-}
-
-/* The discs roll out to the player's left, or to its right when it sits at the screen's left edge. */
-.mini.grows-left {
-  flex-direction: row-reverse;
 }
 
 .mini button {
@@ -498,9 +491,7 @@ input[type='range'] {
 
 .mini-strip {
   position: relative;
-  z-index: 1;
   display: flex;
-  flex: none;
   flex-direction: column;
   align-items: center;
   gap: 6px;
@@ -543,8 +534,13 @@ input[type='range'] {
   box-shadow: inset 0 1px 2px rgb(0 0 0 / 70%);
 }
 
-.disc-face.spinning .cover {
-  animation: spin 2.4s linear infinite;
+.mini-disc .cover {
+  animation: spin 2.4s linear infinite paused;
+}
+
+/* Paused, not removed, so the disc stops where it is instead of snapping back upright. */
+.mini-disc .spinning .cover {
+  animation-play-state: running;
 }
 
 @keyframes spin {
@@ -585,11 +581,46 @@ input[type='range'] {
   width: 15px;
 }
 
+.rack-window body {
+  background: transparent;
+}
+
+/* Alone in its own see-through window beside the mini player, tucked 2px under the player's edge. */
 .mini-rack {
-  flex: 1;
-  min-width: 0;
+  --dir: 1;
+  position: fixed;
+  inset: 0;
   /* Scrolled from code and the wheel only: no scrollbar to fight the drag area. */
   overflow: hidden;
+  color: var(--panel-text);
+}
+
+.mini-rack.to-left {
+  padding-right: 2px;
+}
+
+.mini-rack.to-right {
+  --dir: -1;
+  padding-left: 2px;
+}
+
+/* The panel behind the discs slides out with them. */
+.mini-rack::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--panel);
+  transform: translateX(calc(var(--dir) * 100%));
+}
+
+.mini-rack.out::before {
+  transform: none;
+  transition: transform 260ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+.mini-rack.rolling-in::before {
+  transition: transform 220ms cubic-bezier(0.5, 0, 0.9, 0.5);
 }
 
 .mini-row {
@@ -602,13 +633,18 @@ input[type='range'] {
 .mini-note {
   margin: 0;
   padding: 58px 12px 0;
+  opacity: 0;
   color: var(--panel-muted);
   font-size: 12px;
   line-height: 1.4;
 }
 
+.out .mini-note {
+  opacity: 1;
+  transition: opacity 200ms 120ms;
+}
+
 .mini-slot {
-  --dir: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -620,14 +656,13 @@ input[type='range'] {
   cursor: pointer;
   /* Tucked under the player, turned as if it rolled there, until the rack comes out. */
   transform: translateX(calc(var(--dir) * (var(--away) + 1) * 114px)) rotate(calc(var(--dir) * (var(--away) + 1) * 140deg));
+}
+
+.rolling-in .mini-slot {
   transition: transform 220ms cubic-bezier(0.5, 0, 0.9, 0.5);
 }
 
-.grows-right .mini-slot {
-  --dir: -1;
-}
-
-.rack-out .mini-slot {
+.out .mini-slot {
   transform: none;
   transition: transform 460ms cubic-bezier(0.2, 0.75, 0.25, 1) calc(min(var(--away), 8) * 35ms);
 }
@@ -674,11 +709,11 @@ input[type='range'] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .disc-face.spinning .cover {
+  .mini-disc .cover {
     animation: none;
   }
-  .mini-slot,
-  .rack-out .mini-slot {
+  .mini-rack::before,
+  .mini-rack .mini-slot {
     transition: none;
   }
 }
