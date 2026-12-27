@@ -124,6 +124,17 @@ button:disabled {
   white-space: nowrap;
 }
 
+.pager {
+  display: flex;
+  align-items: center;
+}
+
+.pager .key {
+  width: 32px;
+  height: 40px;
+  border-radius: 4px;
+}
+
 .key {
   width: 44px;
   height: 44px;
@@ -366,7 +377,7 @@ input[type='range'] {
 
 @media (max-width: 1180px) {
   .drawer-open .now,
-  .drawer-open .pages,
+  .drawer-open .pager,
   .drawer-open .extras input {
     display: none;
   }

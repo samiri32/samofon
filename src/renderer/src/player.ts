@@ -24,11 +24,14 @@ export interface Mechanism {
   /** Resolves once the clamper holds the disc in this slot. */
   moveTo(slot: number): Promise<void>
   spin(on: boolean): void
+  /** Lifts the clamper clear while other discs are on show. */
+  release(): void
 }
 
 const RACK_KEY = 'samofon.rack'
 const SYNC_MS = 4000
 const COMMAND_GRACE_MS = 3000
+const BROWSE_MS = 10_000
 export const MIX_LIMIT = 100
 const isDemo = (disc: Disc | undefined) => disc?.kind === 'demo'
 
@@ -66,6 +69,7 @@ export class Player {
   private lastTick = performance.now()
   private syncing = false
   private volumeTimer = 0
+  private browseTimer = 0
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -147,6 +151,32 @@ export class Player {
     this.mechanism?.print(slotOf(current!), { ...disc, imageUrl: track?.imageUrl ?? disc.imageUrl })
   }
 
+  /** Flips through the rack without touching the music. */
+  browse(step: 1 | -1): void {
+    const { rack, page, phase } = this.state
+    const next = page + step
+    if (phase === 'changing' || next < 0 || next > pageOf(Math.max(0, rack.length - 1))) return
+    this.showPage(next)
+    window.clearTimeout(this.browseTimer)
+    this.browseTimer = window.setTimeout(() => this.returnToPlaying(), BROWSE_MS)
+  }
+
+  private returnToPlaying(): void {
+    const { current, phase, page } = this.state
+    if (current === null || (phase !== 'playing' && phase !== 'paused') || page === pageOf(current)) return
+    this.showPage(pageOf(current))
+  }
+
+  private showPage(page: number): void {
+    const { rack, current, phase, track } = this.state
+    this.set({ page })
+    this.mechanism?.release()
+    this.mechanism?.setDiscs(slotsForPage(rack, page))
+    if (current === null || page !== pageOf(current)) return
+    if (phase === 'playing' || phase === 'paused') this.printSong(track)
+    void this.settle(current)
+  }
+
   private async settle(index: number): Promise<void> {
     const turn = this.turn
     await this.mechanism?.moveTo(slotOf(index))
@@ -163,6 +193,7 @@ export class Player {
     const previous = this.state.current === null ? undefined : this.state.rack[this.state.current]
     const audible = this.state.phase === 'playing' && previous && !isDemo(previous)
     const turn = ++this.turn
+    window.clearTimeout(this.browseTimer)
     this.mechanism?.spin(false)
     this.printSong(null)
     this.set({ current: index, phase: 'changing', track: null, error: null })
@@ -311,12 +342,13 @@ export class Player {
 
   private changeRack(rack: Disc[], current: number | null): void {
     const before = this.state.current
+    const away = before !== null && this.state.page !== pageOf(before)
     const lastPage = Math.max(0, pageOf(rack.length - 1))
     const page = current === null ? Math.min(this.state.page, lastPage) : pageOf(current)
     this.set({ rack, current, page })
     localStorage.setItem(RACK_KEY, JSON.stringify(rack))
     this.mechanism?.setDiscs(slotsForPage(rack, page))
-    if (current !== null && current !== before) void this.settle(current)
+    if (current !== null && (current !== before || away)) void this.settle(current)
   }
 
   async connect(clientId: string): Promise<boolean> {

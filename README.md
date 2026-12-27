@@ -33,6 +33,7 @@ Mixes are saved on that computer only.
 | 1 to 6 | Play that disc |
 | Space | Play or pause |
 | Left, Right | Previous or next track |
+| Up, Down | Flip through the rack, six discs at a time |
 
 ## Build an app
 

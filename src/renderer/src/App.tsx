@@ -12,6 +12,8 @@ const icons = {
   play: 'M7 4.5v15l12-7.5z',
   pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z',
   stop: 'M6 6h12v12H6z',
+  earlier: 'M15 5l1.6 1.6L11.2 12l5.4 5.4L15 19l-7-7z',
+  later: 'M9 5L7.4 6.6l5.4 5.4-5.4 5.4L9 19l7-7z',
   turn: 'M4 7h9v10H4zm2 2v6h5V9zM15 5a6 6 0 0 1 5 6h2l-3 4-3-4h2a4 4 0 0 0-3-4z'
 }
 
@@ -90,10 +92,12 @@ export function App() {
         void player.toggle()
       } else if (event.key === 'ArrowRight') void player.skip(1)
       else if (event.key === 'ArrowLeft') void player.skip(-1)
+      else if (event.key === 'ArrowDown' && !open) player.browse(1)
+      else if (event.key === 'ArrowUp' && !open) player.browse(-1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [pressSlot])
+  }, [pressSlot, open])
 
   const pages = Math.ceil(rack.length / SLOTS)
 
@@ -131,9 +135,13 @@ export function App() {
         </div>
         <div className="extras">
           {pages > 1 && (
-            <span className="pages">
-              Discs {page * SLOTS + 1}–{Math.min(rack.length, (page + 1) * SLOTS)} of {rack.length}
-            </span>
+            <div className="pager">
+              <Key label="Earlier discs" icon="earlier" onPress={() => player.browse(-1)} disabled={page === 0} />
+              <span className="pages">
+                Discs {page * SLOTS + 1}–{Math.min(rack.length, (page + 1) * SLOTS)} of {rack.length}
+              </span>
+              <Key label="Later discs" icon="later" onPress={() => player.browse(1)} disabled={page >= pages - 1} />
+            </div>
           )}
           {state.connected && (
             <input

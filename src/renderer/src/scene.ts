@@ -15,6 +15,7 @@ const BODY = { width: 8.9, height: 2.5, depth: 0.42 }
 const slotX = (slot: number) => (slot - (SLOTS - 1) / 2) * PITCH
 const TAU = Math.PI * 2
 const FOV = 26
+const LIFT = 0.12
 const LED_ON = '#ff6a1f'
 const LED_OFF = '#3a1d10'
 
@@ -84,8 +85,9 @@ export class PlayerScene implements Mechanism {
   private upright: THREE.Object3D[] = []
   private display: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture }
   private displayText: DisplayText = { disc: '-', track: '--', time: '-:--', title: '' }
-  private travel: { from: number; to: number; start: number; delay: number; duration: number } | null = null
+  private travel: { from: number; to: number; start: number; delay: number; duration: number; lift: number } | null = null
   private spinning = false
+  private released = false
   private activeSlot: number | null = null
   private lidOpen = false
   private vertical = false
@@ -377,7 +379,8 @@ export class PlayerScene implements Mechanism {
     const delay = this.calm ? 0 : settling ? 850 : 0
     const duration = this.calm ? 50 : distance < 0.01 ? 250 : 750 + distance * 130
     this.activeSlot = slot
-    this.travel = { from, to, start: performance.now(), delay, duration }
+    this.released = false
+    this.travel = { from, to, start: performance.now(), delay, duration, lift: this.arm.position.z / LIFT }
     return new Promise((resolve) =>
       window.setTimeout(() => {
         if (turn === this.turn) {
@@ -400,6 +403,14 @@ export class PlayerScene implements Mechanism {
     const slot = this.activeSlot === null ? null : this.slots[this.activeSlot]
     // Every disc is returned upright, the way it was put in.
     if (slot) slot.settle = { from: slot.angle, to: Math.floor((slot.angle - 1.5) / TAU) * TAU, start: performance.now() }
+  }
+
+  release(): void {
+    this.spin(false)
+    this.turn++
+    this.travel = null
+    this.activeSlot = null
+    this.released = true
   }
 
   // Appearance
@@ -546,10 +557,13 @@ export class PlayerScene implements Mechanism {
     for (const object of this.upright) object.rotation.z = -this.unit.rotation.z
 
     if (this.travel) {
-      const { from, to, start, delay, duration } = this.travel
+      const { from, to, start, delay, duration, lift } = this.travel
       const t = clamp01((now - start - delay) / duration)
       this.carriage.position.x = from + (to - from) * ease(clamp01((t - 0.18) / 0.64))
-      this.arm.position.z = 0.12 * (t < 0.5 ? easeOut(clamp01(t / 0.18)) : 1 - ease(clamp01((t - 0.82) / 0.18)))
+      this.arm.position.z =
+        LIFT * (t < 0.5 ? lift + (1 - lift) * easeOut(clamp01(t / 0.18)) : 1 - ease(clamp01((t - 0.82) / 0.18)))
+    } else if (this.released) {
+      this.arm.position.z += (LIFT - this.arm.position.z) * follow
     }
 
     this.slots.forEach((slot, index) => {
